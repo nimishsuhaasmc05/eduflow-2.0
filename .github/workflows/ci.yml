@@ -12,10 +12,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Python 3.12
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.12"
           cache: pip
@@ -33,7 +33,7 @@ jobs:
           SECRET_KEY: ci-test-secret-key-not-for-production
           DATABASE_URL: sqlite:///./ci_test.db
           AUTO_CREATE_TABLES: "true"
-        run: pytest tests -q
+        run: python -m pytest . -q
 
   frontend-checks:
     name: Frontend Lint, Typecheck, Build & Test
@@ -43,7 +43,7 @@ jobs:
         working-directory: frontend
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           lfs: true
 
@@ -76,14 +76,14 @@ jobs:
           PY
 
       - name: Set up Node.js 22
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: "22"
           cache: npm
           cache-dependency-path: frontend/package-lock.json
 
       - name: Install frontend dependencies
-        run: npm ci
+        run: npm ci --legacy-peer-deps
 
       - name: Run ESLint
         run: npm run lint
@@ -102,12 +102,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           lfs: true
 
       - name: Set up Python 3.12
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.12"
           cache: pip
@@ -126,7 +126,7 @@ jobs:
           import hashlib, pathlib
           required = {
               "ml/models/weights/enet_b0_8_va_mtl.pt": "b7b9522ec6062d94919ef5cf620b561bc0320c8d03c88a807b95accb0da3d600",
-              "ml/models/weights/affectnet_enet_b0.onnx": "23cafa0f1d488bd959316205e24aa0d49c230ed699141019aad94731a89d3a5",
+              "ml/models/weights/affectnet_enet_b0.onnx": "23cafa0f1d488bd959316205e24aa0d49c230ed699141019aad94731a89d83a5",
           }
           for rel, expected_sha in required.items():
               p = pathlib.Path(rel)
@@ -142,4 +142,4 @@ jobs:
           PY
 
       - name: Run AffectNet ONNX validation tests
-        run: pytest ml/tests/test_affectnet_validation.py -q
+        run: python -m pytest ml/tests/test_affectnet_validation.py -q

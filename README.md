@@ -268,17 +268,6 @@ See [EDUFLOW_2_PRIVACY_AND_DATA_PROTECTION.md](docs/EDUFLOW_2_PRIVACY_AND_DATA_P
 
 ---
 
-## 📦 Final Release Deliverables
-
-Curated handover artifacts live in [`release/EduFlow_2.0_Final_Deliverables/`](release/EduFlow_2.0_Final_Deliverables/MANIFEST.md):
-
-- **IEEE Conference Paper (PDF)**: [`EDUFLOW_IEEE_REVISED_PAPER_FINAL.pdf`](release/EduFlow_2.0_Final_Deliverables/EDUFLOW_IEEE_REVISED_PAPER_FINAL.pdf)
-- **IEEE Paper Source (DOCX)**: [`EDUFLOW_IEEE_REVISED_PAPER_SOURCE.docx`](release/EduFlow_2.0_Final_Deliverables/EDUFLOW_IEEE_REVISED_PAPER_SOURCE.docx)
-- **Application Screenshots Bundle (PDF)**: [`EDUFLOW_APPLICATION_SCREENSHOTS.pdf`](release/EduFlow_2.0_Final_Deliverables/EDUFLOW_APPLICATION_SCREENSHOTS.pdf)
-- **Individual Screenshots & Manifest**: [`release/EduFlow_2.0_Final_Deliverables/screenshots/`](release/EduFlow_2.0_Final_Deliverables/screenshots/SCREENSHOT_MANIFEST.md) (`01-landing-page.jpg` through `08-live-class.jpg`, `1440×900`)
-
----
-
 ## 📜 License
 
 Distributed under the **MIT License**. See `LICENSE` for details.

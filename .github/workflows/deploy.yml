@@ -45,12 +45,12 @@ jobs:
       SECRET_KEY: eduflow-ci-test-secret-key-2026
 
     steps:
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@v7
 
-      - name: Set up Python 3.11
-        uses: actions/setup-python@v4
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v7
         with:
-          python-version: "3.11"
+          python-version: "3.12"
 
       - name: Install Backend Dependencies
         run: |
@@ -67,15 +67,15 @@ jobs:
           cd backend
           python -m compileall app main.py
 
-      - name: Set up Node.js 20
-        uses: actions/setup-node@v3
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v7
         with:
-          node-version: "20"
+          node-version: "22"
 
       - name: Build Frontend
         run: |
           cd frontend
-          npm install
+          npm ci --legacy-peer-deps
           npm run build
 
       - name: Build Docker Containers
