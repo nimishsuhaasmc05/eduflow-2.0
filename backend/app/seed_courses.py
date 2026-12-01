@@ -244,7 +244,7 @@ def seed():
                 learning_objectives=course_data["learning_objectives"],
                 duration_hours=course_data["duration_hours"],
                 rating=course_data["rating"],
-                teacher_id=teacher.id,
+                teacher_id=assigned_teacher.id,
             )
             db.add(course)
             db.commit()

@@ -13,6 +13,8 @@ from app.api.deps import get_current_user
 from app.models.user import User
 from app.models.analytics import AuditLog
 from app.models.affective import AffectiveTelemetry
+from app.models.live_class import ClassEngagementSample
+from app.models.intervention_log import InterventionLog
 from app.schemas.user import UserResponse
 from app.schemas.leaderboard import LeaderboardEntryResponse
 from app.core.rbac import allow_admin
@@ -200,6 +202,18 @@ def export_my_privacy_data(
         .order_by(AffectiveTelemetry.created_at.desc(), AffectiveTelemetry.id.desc())
         .all()
     )
+    live_sample_rows = (
+        db.query(ClassEngagementSample)
+        .filter(ClassEngagementSample.student_id == current_user.id)
+        .order_by(ClassEngagementSample.created_at.desc(), ClassEngagementSample.id.desc())
+        .all()
+    )
+    intervention_rows = (
+        db.query(InterventionLog)
+        .filter(InterventionLog.student_id == current_user.id)
+        .order_by(InterventionLog.created_at.desc(), InterventionLog.id.desc())
+        .all()
+    )
     return {
         "exported_at": datetime.now(timezone.utc).isoformat(),
         "profile": {
@@ -237,6 +251,34 @@ def export_my_privacy_data(
                 for row in telemetry_rows
             ],
         },
+        "live_class_engagement_samples": [
+            {
+                "id": row.id,
+                "class_id": row.class_id,
+                "timestamp_seconds": row.timestamp_seconds,
+                "focus_score": row.focus_score,
+                "confusion_score": row.confusion_score,
+                "distraction_score": row.distraction_score,
+                "cognitive_load_score": row.cognitive_load_score,
+                "engagement_score": row.engagement_score,
+                "primary_state": row.primary_state,
+                "created_at": _to_iso(row.created_at),
+            }
+            for row in live_sample_rows
+        ],
+        "intervention_logs": [
+            {
+                "id": row.id,
+                "intervention_id": row.intervention_id,
+                "course_id": row.course_id,
+                "module_id": row.module_id,
+                "intervention_type": row.intervention_type,
+                "pre_state": row.pre_state,
+                "post_state": row.post_state,
+                "created_at": _to_iso(row.created_at),
+            }
+            for row in intervention_rows
+        ],
     }
 
 
@@ -250,18 +292,39 @@ def delete_my_telemetry(
         .filter(AffectiveTelemetry.student_id == current_user.id)
         .delete(synchronize_session=False)
     )
+    deleted_live_samples = (
+        db.query(ClassEngagementSample)
+        .filter(ClassEngagementSample.student_id == current_user.id)
+        .delete(synchronize_session=False)
+    )
+    deleted_interventions = (
+        db.query(InterventionLog)
+        .filter(InterventionLog.student_id == current_user.id)
+        .delete(synchronize_session=False)
+    )
+    audit_details = {"deleted_count": int(deleted_count or 0)}
+    if int(deleted_live_samples or 0) > 0:
+        audit_details["class_engagement_samples_deleted"] = int(deleted_live_samples)
+    if int(deleted_interventions or 0) > 0:
+        audit_details["intervention_logs_deleted"] = int(deleted_interventions)
     db.add(
         AuditLog(
             user_id=current_user.id,
             action=TELEMETRY_ERASED_ACTION,
-            details=json.dumps({"deleted_count": int(deleted_count or 0)}),
+            details=json.dumps(audit_details),
             created_at=datetime.now(timezone.utc),
         )
     )
     db.commit()
     return {
         "deleted_count": int(deleted_count or 0),
-        "message": f"Deleted {int(deleted_count or 0)} affective telemetry record(s).",
+        "class_engagement_samples_deleted": int(deleted_live_samples or 0),
+        "intervention_logs_deleted": int(deleted_interventions or 0),
+        "message": (
+            f"Deleted {int(deleted_count or 0)} affective telemetry record(s), "
+            f"{int(deleted_live_samples or 0)} live-class engagement sample(s), and "
+            f"{int(deleted_interventions or 0)} intervention log(s)."
+        ),
     }
 
 @router.get("/leaderboard", response_model=List[LeaderboardEntryResponse])

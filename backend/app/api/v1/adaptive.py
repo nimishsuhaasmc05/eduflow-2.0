@@ -307,13 +307,14 @@ def get_student_adaptive_profile(
     """
     Retrieves a student's adaptive profile (for teachers/admins or self).
     """
-    if current_user.role == "student" and current_user.id != student_id:
+    role = (current_user.role or "").strip().lower()
+    if role == "student" and current_user.id != student_id:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="You can only view your own learning profile."
         )
     teacher_course_ids = None
-    if current_user.role == "teacher" and current_user.id != student_id:
+    if role == "teacher" and current_user.id != student_id:
         from app.models.course import Course, Enrollment
         teacher_courses = db.query(Course.id).filter(Course.teacher_id == current_user.id).all()
         teacher_course_ids = [c[0] for c in teacher_courses]
@@ -326,6 +327,11 @@ def get_student_adaptive_profile(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Access denied: Student is not enrolled in any course you teach."
             )
+    elif role not in ("student", "teacher", "admin"):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Access denied: Unauthorized role."
+        )
 
     return MultimodalAdaptiveService.get_student_learning_profile(
         db=db,
@@ -427,13 +433,14 @@ def get_target_student_learning_analytics(
     Returns learning intelligence for a specific student (with strict RBAC).
     Students can only view their own; teachers/admins can view enrolled students.
     """
-    if current_user.role == "student" and current_user.id != student_id:
+    role = (current_user.role or "").strip().lower()
+    if role == "student" and current_user.id != student_id:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="You can only view your own learning analytics."
         )
     teacher_course_ids = None
-    if current_user.role == "teacher" and current_user.id != student_id:
+    if role == "teacher" and current_user.id != student_id:
         from app.models.course import Course, Enrollment
         teacher_courses = db.query(Course.id).filter(Course.teacher_id == current_user.id).all()
         teacher_course_ids = [c[0] for c in teacher_courses]
@@ -446,6 +453,11 @@ def get_target_student_learning_analytics(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Access denied: Student is not enrolled in any course you teach."
             )
+    elif role not in ("student", "teacher", "admin"):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Access denied: Unauthorized role."
+        )
 
     from app.services.learning_profile_service import LearningProfileService
     return LearningProfileService.get_student_learning_intelligence(
@@ -680,12 +692,13 @@ def get_personalized_learning_path(
 
     target_student_id = current_user.id
     if student_id is not None and student_id != current_user.id:
-        if current_user.role == "student":
+        role = (current_user.role or "").strip().lower()
+        if role == "student":
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Access denied: Students can only view their own learning path."
             )
-        elif current_user.role == "teacher":
+        elif role == "teacher":
             if course.teacher_id != current_user.id:
                 raise HTTPException(
                     status_code=status.HTTP_403_FORBIDDEN,
@@ -701,6 +714,11 @@ def get_personalized_learning_path(
                         status_code=status.HTTP_403_FORBIDDEN,
                         detail="Access denied: Student is not enrolled in this course."
                     )
+        elif role != "admin":
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Access denied: Unauthorized role."
+            )
         target_student_id = student_id
 
     return LearningPathService.generate_learning_path(
@@ -995,7 +1013,10 @@ def submit_reassessment(
     if (current_user.role or "").strip().lower() != "admin" and task.student_id != current_user.id:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied: You do not own this revision task")
 
-    score_pct = float(payload.get("score_percentage", 0.0))
+    try:
+        score_pct = float(payload.get("score_percentage", 0.0))
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="score_percentage must be a valid number")
     quiz_id = payload.get("quiz_id")
 
     try:
@@ -1028,7 +1049,10 @@ def schedule_manual_revision_task(
     course_id = payload.get("course_id")
     concept = payload.get("concept")
     module_id = payload.get("module_id")
-    sequence_number = int(payload.get("sequence_number", 1))
+    try:
+        sequence_number = int(payload.get("sequence_number", 1))
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="sequence_number must be an integer")
 
     if not course_id or not concept:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="course_id and concept are required.")
@@ -1039,14 +1063,21 @@ def schedule_manual_revision_task(
 
     role = (current_user.role or "").strip().lower()
     target_student_id = current_user.id
+    raw_student_id = payload.get("student_id")
+    parsed_student_id = None
+    if raw_student_id is not None and raw_student_id != "":
+        try:
+            parsed_student_id = int(raw_student_id)
+        except (TypeError, ValueError):
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="student_id must be an integer")
     if role == "teacher":
         if course.teacher_id != current_user.id:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="You are not authorized to schedule revision tasks for courses you do not teach."
             )
-        if payload.get("student_id"):
-            target_student_id = int(payload["student_id"])
+        if parsed_student_id is not None:
+            target_student_id = parsed_student_id
             enrolled = db.query(Enrollment).filter(
                 Enrollment.student_id == target_student_id,
                 Enrollment.course_id == course_id
@@ -1057,10 +1088,10 @@ def schedule_manual_revision_task(
                     detail="Access denied: Student is not enrolled in this course."
                 )
     elif role == "admin":
-        if payload.get("student_id"):
-            target_student_id = int(payload["student_id"])
+        if parsed_student_id is not None:
+            target_student_id = parsed_student_id
     elif role == "student":
-        if payload.get("student_id") and int(payload["student_id"]) != current_user.id:
+        if parsed_student_id is not None and parsed_student_id != current_user.id:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Access denied: Students can only schedule their own revision tasks."
@@ -1179,7 +1210,10 @@ def generate_practice_session(
 
     concept = payload.get("concept")
     difficulty = payload.get("difficulty")
-    num_questions = int(payload.get("num_questions", 3))
+    try:
+        num_questions = int(payload.get("num_questions", 3))
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="num_questions must be an integer")
     module_id = payload.get("module_id")
 
     try:

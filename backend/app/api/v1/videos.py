@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, status, UploadFile, File,
 from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.core.config import settings
-from app.api.deps import get_current_user
+from app.api.deps import get_current_user, get_optional_current_user
 from app.models.user import User
 from app.models.course import VideoKnowledge, LessonKnowledgeSegment, Module, Course
 from app.schemas.ai import VideoAnalysisRequest, VideoAnalysisResponse
@@ -456,7 +456,7 @@ def get_protected_video_stream(
     module_id: int,
     st: Optional[str] = None,
     db: Session = Depends(get_db),
-    current_user: Optional[User] = Depends(get_current_user)
+    current_user: Optional[User] = Depends(get_optional_current_user)
 ):
     user_to_verify = current_user
     if not user_to_verify and st:

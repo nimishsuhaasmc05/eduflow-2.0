@@ -103,7 +103,7 @@ All 8 Playwright E2E specs (`01` through `08`) passed in `52.9s` (`24/24` tests)
 1. **Backend:**
    ```powershell
    Set-Location backend
-   .\.venv_new\Scripts\uvicorn.exe app.main:app --host 127.0.0.1 --port 8000
+   .\.venv_new\Scripts\uvicorn.exe main:app --host 127.0.0.1 --port 8000
    ```
    *(Configure `.env` / PostgreSQL and `GEMINI_API_KEY` if testing live LLM/DB features outside SQLite.)*
 2. **Frontend (Production Preview):**

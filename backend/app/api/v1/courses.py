@@ -61,6 +61,8 @@ def list_courses(
 
     role = (current_user.role or "").strip().lower() if current_user else ""
     if status is not None:
+        if status.strip().lower() != "published" and not mine and role not in ["admin", "teacher", "instructor", "educator"]:
+            raise HTTPException(status_code=403, detail="Only instructors and admins can view non-published courses")
         query = query.filter(Course.status == status)
     elif not mine and role not in ["admin", "teacher", "instructor", "educator"]:
         query = query.filter(Course.status == "published")
@@ -311,6 +313,15 @@ def delete_course(
             ).fetchall()
         ]
         if live_class_ids:
+            if "class_quiz_attempts" in existing_tables and "class_quizzes" in existing_tables:
+                for lc_id in live_class_ids:
+                    db.execute(
+                        text(
+                            "DELETE FROM class_quiz_attempts WHERE quiz_id IN "
+                            "(SELECT id FROM class_quizzes WHERE class_id = :lc_id)"
+                        ),
+                        {"lc_id": lc_id},
+                    )
             for lc_tbl in (
                 "class_engagement_samples",
                 "class_events",

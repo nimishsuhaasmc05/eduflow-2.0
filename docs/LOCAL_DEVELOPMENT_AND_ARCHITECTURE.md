@@ -7,7 +7,7 @@ EduFlow 2.0 is a local-first, privacy-preserving adaptive learning platform buil
 - **ML Shadow / Research-Candidate Mode & Python vs. Browser ONNX Distinction:**
   - **Browser / Node Runtime (`onnxruntime-web` WASM):** `affectNetService.ts` runs `affectnet_enet_b0_dual.onnx` (with fallback to `affectnet_enet_b0.onnx`) in **Shadow Mode Only** (`inferShadow`) via `onnxruntime-web` WASM, emitting both 10-dim AffectNet logits and 1280-dim EfficientNet-B0 embeddings. `candidateBService.ts` consumes those 1280-dim embeddings + 12-dim MediaPipe kinematics over a 50-frame (5 Hz) causal window to run `candidate_b_g_raw.onnx` (`RESEARCH_CANDIDATE`, Platt-calibrated) strictly as non-authoritative shadow telemetry (`ml/experiments/`, `research/`). Browser/Node ONNX execution is verified via `frontend/tests/candidate_b_inference.test.mjs` and `frontend/src/services/__tests__/affectNetService.test.ts`.
   - **Python Research Runtime (`backend/.venv_new`):** `backend/.venv_new` runs PyTorch and research/validation scripts (such as `scratch/generate_research_artifacts.py` and `ml/tests/test_affectnet_validation.py`) **without requiring Python `onnxruntime`**.
-- **Backend (`backend/`, port `8000`):** FastAPI + Pydantic v2 + SQLAlchemy 2.0 + Alembic (`h8i9j0k1l2m3` head) + PostgreSQL (with SQLite supported for isolated/disposable testing). Single-worker runtime (`--workers 1` / `WEB_CONCURRENCY=1`) is enforced at startup for in-process WebSocket signaling and adaptive session memory consistency.
+- **Backend (`backend/`, port `8000`):** FastAPI + Pydantic v2 + SQLAlchemy 2.0 + Alembic (`k1l2m3n4o5p6` head) + PostgreSQL (with SQLite supported for isolated/disposable testing). Single-worker runtime (`--workers 1` / `WEB_CONCURRENCY=1`) is enforced at startup for in-process WebSocket signaling and adaptive session memory consistency.
 - **AI Tutor, RAG & Deterministic Offline Fallback:** Supports Google Gemini Developer API (`AIza...` keys) and Vertex AI Express Mode (`AQ....` keys with `GOOGLE_GENAI_USE_VERTEXAI=true`, auto-detected for `AQ.` prefixes), multi-key rotation (`GeminiKeyManager` across `GEMINI_API_KEY` and `GEMINI_API_KEY_1..3`), course- and module-isolated RAG (`RAGService`), optional OpenAI (`AI_PROVIDER=openai`), and **deterministic offline fallback** (`AI_PROVIDER=offline`, missing/invalid keys, or network/quota errors) so tutoring, quizzes, and interventions remain operational offline.
 - **Live Classes (Native WebRTC vs. Optional Zoom S2S OAuth):** Built-in native WebRTC signaling (`/ws/{class_token}` and `/ws/class/{room_id}`) is active by default. Optional Zoom meeting creation requires real Zoom Server-to-Server OAuth credentials (`ZOOM_ACCOUNT_ID`, `ZOOM_CLIENT_ID`, `ZOOM_CLIENT_SECRET`); placeholder credentials are ignored and `/api/v1/live-classes/capabilities` reports honest availability.
 
@@ -28,7 +28,7 @@ EduFlow 2.0 is a local-first, privacy-preserving adaptive learning platform buil
      - `GOOGLE_GENAI_USE_VERTEXAI`: `false` (auto-enabled for `AQ.` keys).
      - `GEMINI_MODEL`: `gemini-2.0-flash` (automatic fallback chain includes `gemini-2.5-flash`).
    - **Email, Verification & Password Reset:**
-     - `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_TLS`: When `SMTP_HOST` is empty, verification and password-reset emails fall back to the local dev outbox (`EMAIL_DEV_OUTBOX_DIR`, defaulting to `backend/media/test_emails`, writing `reset_*.json` and logging `method="local_dev_outbox"`).
+     - `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_TLS`: When `SMTP_HOST` is empty, verification and password-reset emails fall back to the local dev outbox (`EMAIL_DEV_OUTBOX_DIR`, defaulting to `backend/.dev_outbox`, writing `reset_*.json` and logging `method="local_dev_outbox"`).
      - `PASSWORD_RESET_TOKEN_EXPIRE_MINUTES`: `30` (single-use `jti` + password fingerprint `pw_fp`).
      - `EMAIL_VERIFICATION_TOKEN_EXPIRE_HOURS`: `24`, `EMAIL_RESEND_COOLDOWN_SECONDS`: `60`.
    - **Rate Limiting (`backend/app/services/rate_limit.py`):**
@@ -49,7 +49,7 @@ EduFlow 2.0 is a local-first, privacy-preserving adaptive learning platform buil
   cd backend
   .\.venv_new\Scripts\python.exe -m alembic upgrade head
   ```
-  Current head revision: `h8i9j0k1l2m3`.
+  Current head revision: `k1l2m3n4o5p6`.
 - **`_ensure_dev_schema()` Fallback (`backend/main.py`):**
   On import and FastAPI `lifespan` startup, `_ensure_dev_schema()` checks whether `ENVIRONMENT != "production"`, `AUTO_CREATE_TABLES=true`, and the `alembic_version` table is absent. Only when all three hold does it call `Base.metadata.create_all(bind=engine)` for disposable/fresh dev databases. Once `alembic upgrade head` has been run (creating `alembic_version`) or `ENVIRONMENT=production` is set, `_ensure_dev_schema()` is a no-op.
 
