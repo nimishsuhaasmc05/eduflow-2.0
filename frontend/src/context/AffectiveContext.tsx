@@ -75,6 +75,7 @@ export const AffectiveProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const [activeIntervention, setActiveIntervention] = useState<ClosedLoopIntervention | null>(null);
   const [telemetryConsent, setTelemetryConsentState] = useState<boolean>(false);
   const telemetryConsentRef = useRef<boolean>(false);
+  const lastLocalInterventionAtRef = useRef<number>(0);
   const consentSyncedRef = useRef<boolean>(false);
 
   const [visionState, setVisionState] = useState<VisionState>({
@@ -152,7 +153,7 @@ export const AffectiveProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         } else {
           const att = attentionMonitor.computeMetrics(updatedLandmarks, state.fps);
           const dbg = attentionMonitor.getDebugInfo();
-          learnerStateClassifier.classify(
+          const stateInfo = learnerStateClassifier.classify(
             derivedMetrics,
             dbg,
             att.isFaceDetected,
@@ -160,6 +161,18 @@ export const AffectiveProvider: React.FC<{ children: React.ReactNode }> = ({ chi
             att.headPose.yaw,
             att.headPose.pitch
           );
+          if (
+            stateInfo.state === 'LOW_ENGAGEMENT' &&
+            now - lastLocalInterventionAtRef.current >= 300000
+          ) {
+            lastLocalInterventionAtRef.current = now;
+            setActiveIntervention({
+              action_required: true,
+              intervention_type: 'MICRO_QUIZ',
+              message: 'Sustained low engagement detected. A quick interactive quiz can help you re-engage with the material!',
+              adaptive_quiz_id: 1,
+            });
+          }
         }
       }
 

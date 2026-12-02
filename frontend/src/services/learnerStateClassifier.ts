@@ -278,12 +278,12 @@ export class LearnerStateClassifier {
       const isMultiSignalDisengagement = (
         isProbableDistraction ||
         (avgAttention < CONFIG.LOW_ENGAGEMENT_THRESHOLD && (
-          prolongedClosureCount >= 3 ||
-          gazeAwayCount >= (observationCount * 0.40) ||
-          headTurnedCount >= (observationCount * 0.40) ||
-          interactionGapMs > 30000
+          prolongedClosureCount >= 2 ||
+          gazeAwayCount >= (observationCount * 0.30) ||
+          headTurnedCount >= (observationCount * 0.30) ||
+          interactionGapMs > 20000
         )) ||
-        (avgAttention < 0.38)
+        (avgAttention < 0.45)
       );
 
       if (isMultiSignalDisengagement) {
@@ -303,10 +303,12 @@ export class LearnerStateClassifier {
           confidence = 0.65;
         }
       } else {
-        // Clear low engagement timers upon clear on-screen engagement
-        this.lowEngagementStartTime = null;
-        this.offTaskDurationMs = 0;
-        this.offTaskLikelihood = 'LOW';
+        // Clear low engagement timers only upon clear on-screen engagement (>= 50%)
+        if (avgAttention >= CONFIG.ENGAGED_THRESHOLD) {
+          this.lowEngagementStartTime = null;
+          this.offTaskDurationMs = 0;
+          this.offTaskLikelihood = 'LOW';
+        }
 
         if (avgAttention >= CONFIG.FOCUSED_THRESHOLD) {
           candidateState = 'FOCUSED';
