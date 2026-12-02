@@ -136,6 +136,7 @@ EduFlow Adaptive Learning System
                 record["delivered"] = True
                 record["method"] = "smtp"
                 logger.info("Verification email sent via SMTP to %s", email)
+                return record
             except Exception as e:
                 logger.error("Failed to send verification email via SMTP: %s", e)
                 record["error"] = str(e)

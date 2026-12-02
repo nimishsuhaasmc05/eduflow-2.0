@@ -49,12 +49,12 @@ class VideoExplainerService:
         video_url = (mod.video_url if mod and mod.video_url else None) or query.video_url or ""
         module_title = (mod.title if mod else None) or (course.title if course else "Video Lesson")
 
-        # 2. Retrieve VideoKnowledge cache
+        # 2. Retrieve VideoKnowledge cache strictly scoped to module_id (or video_url if module_id absent)
         vk = None
         try:
             if mod:
                 vk = db.query(VideoKnowledge).filter(VideoKnowledge.module_id == mod.id).first()
-            if not vk and video_url:
+            elif video_url:
                 vk = db.query(VideoKnowledge).filter(VideoKnowledge.video_url == video_url).first()
             if not vk and video_url:
                 vk = VideoKnowledgeService.get_or_create_knowledge(
@@ -62,7 +62,9 @@ class VideoExplainerService:
                     course_id=query.course_id,
                     module_id=query.module_id,
                     video_url=video_url,
-                    title=module_title
+                    title=module_title,
+                    description=(mod.description if mod and mod.description else ""),
+                    transcript=(mod.transcript if mod and mod.transcript else None),
                 )
         except Exception as vk_err:
             logger.warning("VideoKnowledge lookup error in Explainer: %s", vk_err)
@@ -109,8 +111,29 @@ class VideoExplainerService:
         transcript_snippets = []
         grounded_quote = ""
 
-        # Check timestamped transcript from YouTube if applicable
-        if video_url and ("youtube.com" in video_url or "youtu.be" in video_url):
+        # First check persisted LessonKnowledgeSegment rows for this module
+        if mod:
+            try:
+                from app.models.course import LessonKnowledgeSegment
+                segs = (
+                    db.query(LessonKnowledgeSegment)
+                    .filter(LessonKnowledgeSegment.module_id == mod.id)
+                    .order_by(LessonKnowledgeSegment.segment_index.asc())
+                    .all()
+                )
+                for seg in segs:
+                    s_sec = seg.start_seconds
+                    e_sec = seg.end_seconds
+                    if s_sec is None or e_sec is None:
+                        continue
+                    if (window_start <= s_sec <= window_end) or (window_start <= e_sec <= window_end) or (s_sec <= ts <= e_sec):
+                        snippet = f"{seg.title}: {seg.source_evidence}".strip()
+                        transcript_snippets.append(f"[{format_seconds_to_timestamp(s_sec)}] {snippet}")
+            except Exception as seg_err:
+                logger.debug("LessonKnowledgeSegment lookup note: %s", seg_err)
+
+        # Check timestamped transcript from YouTube if no persisted segment matched
+        if not transcript_snippets and video_url and ("youtube.com" in video_url or "youtu.be" in video_url):
             timestamped_items = fetch_timestamped_youtube_transcript(video_url)
             for item in timestamped_items:
                 i_start = item["start"]
@@ -120,10 +143,17 @@ class VideoExplainerService:
 
         if transcript_snippets:
             grounded_quote = " ".join([s.split("] ", 1)[-1] for s in transcript_snippets])
-        elif vk and vk.transcript:
-            grounded_quote = vk.transcript[:1200]
-        elif mod and mod.transcript:
-            grounded_quote = mod.transcript[:1200]
+        else:
+            full_t = (vk.transcript if vk and vk.transcript else None) or (mod.transcript if mod and mod.transcript else None)
+            if full_t:
+                if len(full_t) > 1200 and mod and (mod.duration_minutes or 0) > 0 and ts > 0:
+                    total_sec = float(mod.duration_minutes) * 60.0
+                    ratio = min(1.0, max(0.0, ts / max(1.0, total_sec)))
+                    center = int(ratio * len(full_t))
+                    start_idx = max(0, center - 600)
+                    grounded_quote = full_t[start_idx : start_idx + 1200]
+                else:
+                    grounded_quote = full_t[:1200]
 
         # 5. Formulate prompt for Gemini
         system_instruction = (

@@ -76,7 +76,7 @@ flowchart TD
 ### 👥 Role-Based Portals (RBAC)
 - 🎓 **Student Portal**: Video lecture player with live HUD affect telemetry, interactive Graph RAG AI Tutor, dynamic micro-quizzes, flashcards, **Mandatory Final Assessment** (timed, server-graded, anti-cheat proctoring & attempt locking), learning streaks, and completion certificates.
 - 👨‍🏫 **Teacher Portal**: Class-wide temporal affect heatmaps, student roster engagement scores, course upload & automatic document chunking/vectorization, final assessment configuration & proctoring review, and AI-generated classroom digests.
-- ⚙️ **Admin Portal**: System health indicators, API latency tracking, user role assignment, security audit logs, and database backup/migration controls.
+- ⚙️ **Admin Portal**: System health indicators, API latency tracking, user role assignment, security audit logs, and platform-wide learning analytics.
 
 ---
 
@@ -139,16 +139,21 @@ Edu-Flow/
 ### Prerequisites
 - **Node.js**: `v18.0.0` or higher (Node 22+ recommended for `--experimental-strip-types` in `npm test`)
 - **Python**: `v3.11` or higher (`backend/.venv_new` recommended on Windows)
+- **Git LFS**: Required for large ONNX/WASM ML assets (`git lfs pull`)
 - **Docker & Docker Compose**: (Optional, for containerized execution)
 
 ### Option A: Running Locally (Verified Development Setup)
 
-#### 1. Environment Configuration
-Copy `.env.example` to `.env` (root) and `backend/.env.example` to `backend/.env`, then set your own `SECRET_KEY`, `DATABASE_URL`, and optional `GEMINI_API_KEY`.
+#### 1. Clone, LFS Assets & Environment Configuration
+If cloning fresh, pull Git LFS assets first (`git lfs pull`). Copy `.env.example` to `.env` (root) and `backend/.env.example` to `backend/.env`, then set your own `SECRET_KEY`, `DATABASE_URL`, and optional `GEMINI_API_KEY`.
 
 #### 2. Backend Setup (Port `8000`, Single Worker)
 ```powershell
 cd backend
+
+# Create virtual environment and install dependencies (if not already present)
+python -m venv .venv_new
+.\.venv_new\Scripts\python.exe -m pip install -r requirements.txt
 
 # Run database migrations (must be run from backend/ where alembic.ini resides)
 .\.venv_new\Scripts\python.exe -m alembic upgrade head
@@ -158,14 +163,14 @@ cd backend
 ```
 - **Database initialization note**: `_ensure_dev_schema()` in `backend/main.py` only auto-creates tables in non-production environments when `AUTO_CREATE_TABLES=true` and `alembic_version` is absent. Once `alembic upgrade head` is run (recommended), Alembic manages all schema state.
 - API Swagger Documentation is live at `http://localhost:8000/docs` and health checks at `http://localhost:8000/health` and `http://localhost:8000/api/v1/health`.
-- See [docs/LOCAL_DEVELOPMENT_AND_ARCHITECTURE.md](docs/LOCAL_DEVELOPMENT_AND_ARCHITECTURE.md) for full configuration and troubleshooting details.
+- See [docs/LOCAL_DEVELOPMENT_AND_ARCHITECTURE.md](docs/LOCAL_DEVELOPMENT_AND_ARCHITECTURE.md) and [docs/USER_AND_OPERATIONS_GUIDE.md](docs/USER_AND_OPERATIONS_GUIDE.md) for full configuration, operations, and troubleshooting details.
 
 #### 3. Frontend Setup (Port `5173`)
 ```powershell
 cd frontend
 
-# Install Node dependencies
-npm install
+# Install Node dependencies (--legacy-peer-deps avoids React 19 / lucide-react peer conflict)
+npm install --legacy-peer-deps
 
 # Start Vite dev server
 npm run dev
@@ -173,7 +178,7 @@ npm run dev
 Frontend Application is live at `http://localhost:5173`.
 
 ### Option B: Running with Docker Compose
-1. Copy `.env.example` to `.env` and configure `GEMINI_API_KEY`, `SECRET_KEY`, `POSTGRES_PASSWORD`, and `DATABASE_URL` (use `@postgres:5432/eduflow` inside Docker containers).
+1. Copy `.env.example` to `.env` and configure `GEMINI_API_KEY`, `SECRET_KEY`, `POSTGRES_PASSWORD`, `DATABASE_URL` (use `@postgres:5432/eduflow` inside Docker containers), and `ZOOM_SDK_SECRET` (or set `ENVIRONMENT=development` if running locally without production security validation).
 2. Run `docker compose up --build`.
 3. Access Frontend at `http://localhost` and Backend API Docs at `http://localhost:8000/docs`.
 

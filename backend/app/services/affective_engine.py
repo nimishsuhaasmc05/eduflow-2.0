@@ -38,7 +38,7 @@ class AffectiveClosedLoopEngine:
 
         # Use the learner state from frontend classifier if provided, otherwise derive from metrics
         learner_state = (payload.learner_state or "FOCUSED").upper()
-        if learner_state not in ("FOCUSED", "NEEDS_SUPPORT", "DISTRACTED", "INACTIVE"):
+        if learner_state not in ("FOCUSED", "ENGAGED", "LOW_ENGAGEMENT", "NEEDS_SUPPORT", "DISTRACTED", "INACTIVE"):
             # Fallback: derive from old-style thresholds
             if payload.confusion >= settings.CONFUSION_THRESHOLD or payload.distraction >= settings.DISTRACTION_THRESHOLD:
                 learner_state = "DISTRACTED"

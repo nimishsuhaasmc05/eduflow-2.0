@@ -140,15 +140,27 @@ export const AffectiveProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       // Derive affective metrics on every frame internally
       const derivedMetrics = attentionMonitor.deriveAffectiveMetrics(updatedLandmarks, state.fps);
 
-      // Never submit dev-simulated metrics to backend telemetry or closed-loop intervention tracking.
-      // Also require explicit affective-telemetry consent before enabling optional backend telemetry uploads.
-      if (!attentionMonitor.isSimulationActive() && telemetryConsentRef.current) {
-        closedLoopController.evaluateMetrics(
-          courseIdRef.current,
-          moduleIdRef.current,
-          timestampRef.current,
-          derivedMetrics
-        );
+      // Always keep local in-browser state classifier fed at frame rate (never uploads when consent is false)
+      if (!attentionMonitor.isSimulationActive()) {
+        if (telemetryConsentRef.current) {
+          closedLoopController.evaluateMetrics(
+            courseIdRef.current,
+            moduleIdRef.current,
+            timestampRef.current,
+            derivedMetrics
+          );
+        } else {
+          const att = attentionMonitor.computeMetrics(updatedLandmarks, state.fps);
+          const dbg = attentionMonitor.getDebugInfo();
+          learnerStateClassifier.classify(
+            derivedMetrics,
+            dbg,
+            att.isFaceDetected,
+            att.gazeDirection,
+            att.headPose.yaw,
+            att.headPose.pitch
+          );
+        }
       }
 
       // Decouple CV pipeline from React rendering: throttle state updates to prevent UI shaking

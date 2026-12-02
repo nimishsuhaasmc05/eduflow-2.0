@@ -51,6 +51,8 @@ export const AITutorSidebar: React.FC<AITutorSidebarProps> = ({
   // Explainer-specific state
   const [explainerHistory, setExplainerHistory] = useState<VideoExplainerItem[]>([]);
   const [lockedTimestamp, setLockedTimestamp] = useState<number | null>(null);
+  const [isEditingTimestamp, setIsEditingTimestamp] = useState<boolean>(false);
+  const [manualTimestampInput, setManualTimestampInput] = useState<string>('');
   const [pendingAutoSend, setPendingAutoSend] = useState<{ prompt: string; nonce: number } | null>(null);
 
   const videoType = getVideoType(module?.video_url);
@@ -61,6 +63,17 @@ export const AITutorSidebar: React.FC<AITutorSidebarProps> = ({
     const m = Math.floor(total / 60);
     const s = total % 60;
     return `${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
+  };
+
+  const parseTimestampInput = (raw: string): number | null => {
+    const trimmed = raw.trim();
+    if (!trimmed) return null;
+    if (/^\d+$/.test(trimmed)) return Math.max(0, parseInt(trimmed, 10));
+    const parts = trimmed.split(':').map((p) => Number(p));
+    if (parts.some((n) => !Number.isFinite(n) || n < 0)) return null;
+    if (parts.length === 2) return parts[0] * 60 + parts[1];
+    if (parts.length === 3) return parts[0] * 3600 + parts[1] * 60 + parts[2];
+    return null;
   };
 
   const activeTimestampSeconds = lockedTimestamp !== null ? lockedTimestamp : currentTimestamp;
@@ -183,7 +196,7 @@ export const AITutorSidebar: React.FC<AITutorSidebarProps> = ({
           simplified_explanation: res.simplified_explanation,
           analogies: res.analogies,
           timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-          grounding_type: 'VIDEO_GROUNDED',
+          grounding_type: (res as any).grounding_type || (res.grounded_transcript_segment ? 'VIDEO_GROUNDED' : 'COURSE_GROUNDED'),
           timestamp_reference: res.timestamp_label || activeTimestampLabel,
           timestamp_seconds: res.timestamp_seconds,
           suggested_followups: res.suggested_followups,
@@ -216,7 +229,7 @@ export const AITutorSidebar: React.FC<AITutorSidebarProps> = ({
           video_type: videoType,
           video_id: videoId || undefined,
           transcript: module?.transcript,
-          current_timestamp: currentTimestamp,
+          current_timestamp: activeTimestampSeconds,
           recent_messages: messages.slice(-4).map((m) => ({
             sender: m.sender,
             text: m.text
@@ -242,6 +255,7 @@ export const AITutorSidebar: React.FC<AITutorSidebarProps> = ({
         };
 
         setMessages((prev) => [...prev, aiMsg]);
+        setLockedTimestamp(null);
       }
     } catch (err: any) {
       console.error("AI Explainer/Tutor API error:", err);
@@ -368,14 +382,58 @@ export const AITutorSidebar: React.FC<AITutorSidebarProps> = ({
       <div className="mx-3 mt-2.5 px-3 py-2 rounded-xl bg-[#181B19] border border-[#E6A65D]/25 flex items-center justify-between gap-2 text-[11px] shadow-sm">
         <div className="flex items-center space-x-2 truncate">
           <Clock className="w-3.5 h-3.5 text-[#E6A65D] shrink-0" aria-hidden="true" />
-          <span className="text-[#A39B8E] font-medium text-[10px]">Active Timestamp:</span>
-          <span className="font-mono font-bold text-[#E6A65D] bg-[#E6A65D]/10 px-2 py-0.5 rounded border border-[#E6A65D]/25">
-            {activeTimestampLabel}
-          </span>
+          <span className="text-[#A39B8E] font-medium text-[10px]">Timestamp:</span>
+          {isEditingTimestamp ? (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                const parsed = parseTimestampInput(manualTimestampInput);
+                if (parsed !== null) {
+                  setLockedTimestamp(parsed);
+                  onTimestampSeek?.(parsed);
+                }
+                setIsEditingTimestamp(false);
+              }}
+              className="flex items-center space-x-1"
+            >
+              <input
+                type="text"
+                value={manualTimestampInput}
+                onChange={(e) => setManualTimestampInput(e.target.value)}
+                placeholder="mm:ss"
+                aria-label="Set video timestamp"
+                autoFocus
+                className="w-16 font-mono font-bold text-[#FAF6EE] bg-[#242825] px-1.5 py-0.5 rounded border border-[#E6A65D]/50 text-[11px] focus:outline-none"
+              />
+              <button
+                type="submit"
+                className="text-[10px] px-1.5 py-0.5 rounded bg-[#E76F45] text-white font-mono font-bold"
+              >
+                Set
+              </button>
+            </form>
+          ) : (
+            <button
+              type="button"
+              onClick={() => {
+                setManualTimestampInput(activeTimestampLabel);
+                setIsEditingTimestamp(true);
+              }}
+              title="Click to edit timestamp (mm:ss)"
+              className="font-mono font-bold text-[#E6A65D] bg-[#E6A65D]/10 hover:bg-[#E6A65D]/20 px-2 py-0.5 rounded border border-[#E6A65D]/25 transition-colors"
+            >
+              {activeTimestampLabel}
+            </button>
+          )}
           {lockedTimestamp !== null && (
-            <span className="text-[9px] bg-[#D9A441]/20 text-[#E6A65D] border border-[#D9A441]/35 px-1.5 py-0.5 rounded font-mono">
-              LOCKED
-            </span>
+            <button
+              type="button"
+              onClick={() => setLockedTimestamp(null)}
+              title="Unlock timestamp"
+              className="text-[9px] bg-[#D9A441]/20 hover:bg-[#D9A441]/30 text-[#E6A65D] border border-[#D9A441]/35 px-1.5 py-0.5 rounded font-mono"
+            >
+              PINNED ×
+            </button>
           )}
         </div>
 
@@ -484,8 +542,14 @@ export const AITutorSidebar: React.FC<AITutorSidebarProps> = ({
                       )}
                     </div>
                     {!isUser && (
-                      <span className="px-1.5 py-0.5 rounded text-[8px] font-mono font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 shrink-0">
-                        VIDEO GROUNDED
+                      <span
+                        className={`px-1.5 py-0.5 rounded text-[8px] font-mono font-bold border shrink-0 ${
+                          msg.grounding_type === 'VIDEO_GROUNDED'
+                            ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+                            : 'bg-amber-500/15 text-amber-300 border-amber-500/30'
+                        }`}
+                      >
+                        {msg.grounding_type === 'VIDEO_GROUNDED' ? 'VIDEO GROUNDED' : 'COURSE / FALLBACK'}
                       </span>
                     )}
                   </div>

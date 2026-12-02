@@ -29,8 +29,13 @@ export const LearningPlayer: React.FC<LearningPlayerProps> = ({ course }) => {
   const { activeIntervention, dismissIntervention, setCurrentContext, stopWebcam, isMonitoring, metrics, status: webcamStatus } = useAffective();
   const isWebcamConnected = webcamStatus === 'CONNECTED';
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const youtubeIframeRef = useRef<HTMLIFrameElement | null>(null);
   const pausedForCheckinRef = useRef<boolean>(false);
   const isMountedRef = useRef<boolean>(true);
+  const attentionRef = useRef(metrics.attention);
+  const primaryStateRef = useRef(metrics.primary_state);
+  const metricsRef = useRef(metrics);
+  const videoTimestampRef = useRef(0);
 
   // Turn OFF camera immediately when student exits learning/video player component
   useEffect(() => {
@@ -90,6 +95,44 @@ export const LearningPlayer: React.FC<LearningPlayerProps> = ({ course }) => {
     }
   }, [courseId, moduleId, activeModule.title]);
 
+  const lastSavedBucket = Math.floor(videoTimestamp / 5);
+  useEffect(() => {
+    attentionRef.current = metrics.attention;
+    primaryStateRef.current = metrics.primary_state;
+    metricsRef.current = metrics;
+  }, [metrics]);
+
+  useEffect(() => {
+    videoTimestampRef.current = videoTimestamp;
+  }, [videoTimestamp]);
+
+  // Listen for YouTube IFrame API infoDelivery currentTime/duration updates
+  useEffect(() => {
+    const handleYtMessage = (event: MessageEvent) => {
+      if (
+        event.origin !== 'https://www.youtube.com' &&
+        event.origin !== 'https://www.youtube-nocookie.com'
+      ) {
+        return;
+      }
+      try {
+        const data = typeof event.data === 'string' ? JSON.parse(event.data) : event.data;
+        if (data?.event === 'infoDelivery' && data?.info) {
+          if (typeof data.info.currentTime === 'number' && Number.isFinite(data.info.currentTime)) {
+            setVideoTimestamp(data.info.currentTime);
+          }
+          if (typeof data.info.duration === 'number' && Number.isFinite(data.info.duration) && data.info.duration > 0) {
+            setDuration(data.info.duration);
+          }
+        }
+      } catch {
+        // Ignore non-JSON postMessage frames
+      }
+    };
+    window.addEventListener('message', handleYtMessage);
+    return () => window.removeEventListener('message', handleYtMessage);
+  }, []);
+
   // Persist learning position for Play Zone 'Return to Learning' resume
   useEffect(() => {
     if (courseId) {
@@ -103,16 +146,23 @@ export const LearningPlayer: React.FC<LearningPlayerProps> = ({ course }) => {
           timestamp: videoTimestamp,
           updatedAt: Date.now()
         }));
-      } catch {}
+      } catch { }
     }
-  }, [courseId, moduleId, activeModuleIndex, course?.title, activeModule?.title]);
+  }, [courseId, moduleId, activeModuleIndex, course?.title, activeModule?.title, lastSavedBucket]);
 
-  // Non-blocking adaptive intervention handling (never auto-pause or auto-pop modal)
+  // Adaptive intervention handling (auto-pop micro-quiz modal; never auto-pause on offer)
   useEffect(() => {
     if (activeIntervention && activeIntervention.action_required) {
       const itype = String(activeIntervention.intervention_type).toUpperCase();
       if (itype === 'ATTENTION_ACTIVITY') {
         setBreakOfferVisible(true);
+      } else if (
+        itype === 'MICRO_QUIZ' ||
+        itype === 'INTERACTIVE_QUIZ' ||
+        itype === 'TARGETED_QUIZ' ||
+        itype.includes('QUIZ')
+      ) {
+        setShowQuizModal(true);
       }
     }
   }, [activeIntervention]);
@@ -140,7 +190,7 @@ export const LearningPlayer: React.FC<LearningPlayerProps> = ({ course }) => {
           setShowQuizModal(true);
         }
       })
-      .catch(() => {});
+      .catch(() => { });
     return () => {
       mounted = false;
     };
@@ -155,13 +205,14 @@ export const LearningPlayer: React.FC<LearningPlayerProps> = ({ course }) => {
       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
       try {
         const simActive = attentionMonitor.isSimulationActive();
-        const curTime = videoRef.current?.currentTime;
+        const curTime = videoRef.current?.currentTime ?? videoTimestampRef.current;
         const vidDur = videoRef.current?.duration;
+        const m = metricsRef.current;
         const res: AdaptiveCheckinOffer = await adaptiveApi.evaluateCheckin({
           course_id: courseId,
           module_id: moduleId,
-          webcam_available: !simActive && isMonitoring && metrics.primary_state !== 'INSUFFICIENT_DATA',
-          attention: !simActive && isMonitoring && metrics.primary_state !== 'INSUFFICIENT_DATA' ? metrics.attention : null,
+          webcam_available: !simActive && isMonitoring && m.primary_state !== 'INSUFFICIENT_DATA',
+          attention: !simActive && isMonitoring && m.primary_state !== 'INSUFFICIENT_DATA' ? m.attention : null,
           playback_position_seconds: typeof curTime === 'number' && Number.isFinite(curTime) ? curTime : undefined,
           video_duration_seconds: typeof vidDur === 'number' && Number.isFinite(vidDur) && vidDur > 0 ? vidDur : undefined,
         });
@@ -177,7 +228,7 @@ export const LearningPlayer: React.FC<LearningPlayerProps> = ({ course }) => {
       active = false;
       clearInterval(timer);
     };
-  }, [courseId, moduleId, isMonitoring, metrics.attention, checkinOffer, showQuizModal]);
+  }, [courseId, moduleId, isMonitoring, checkinOffer, showQuizModal]);
 
   const handleAcceptCheckin = async () => {
     if (!checkinOffer?.session_id || checkinBusy) return;
@@ -330,7 +381,7 @@ export const LearningPlayer: React.FC<LearningPlayerProps> = ({ course }) => {
 
     const progress = Math.min(100, Math.round((current / total) * 100));
     if (Math.round(current) % 10 === 0 && course?.id) {
-      courseApi.updateProgress(course.id, progress).catch(() => {});
+      courseApi.updateProgress(course.id, progress).catch(() => { });
     }
   };
 
@@ -338,9 +389,17 @@ export const LearningPlayer: React.FC<LearningPlayerProps> = ({ course }) => {
   const videoUrl = resolveMediaUrl(rawVideoUrl) || rawVideoUrl;
 
   const handleTimestampSeek = (seconds: number) => {
+    setVideoTimestamp(seconds);
     if (videoRef.current) {
       videoRef.current.currentTime = seconds;
-      videoRef.current.play().catch(() => {});
+      videoRef.current.play().catch(() => { });
+    } else if (youtubeIframeRef.current?.contentWindow) {
+      try {
+        youtubeIframeRef.current.contentWindow.postMessage(
+          JSON.stringify({ event: 'command', func: 'seekTo', args: [seconds, true] }),
+          '*'
+        );
+      } catch { }
     }
   };
 
@@ -373,11 +432,10 @@ export const LearningPlayer: React.FC<LearningPlayerProps> = ({ course }) => {
           <button
             type="button"
             onClick={() => setShowWebcamPIP(!showWebcamPIP)}
-            className={`px-3 py-2 rounded-xl text-xs font-mono font-bold border transition-all flex items-center space-x-1.5 interactive-btn shrink-0 ${
-              showWebcamPIP
+            className={`px-3 py-2 rounded-xl text-xs font-mono font-bold border transition-all flex items-center space-x-1.5 interactive-btn shrink-0 ${showWebcamPIP
                 ? 'bg-[#E6A65D]/15 text-[#E6A65D] border-[#E6A65D]/40 hover:bg-[#E6A65D]/25'
                 : 'bg-[#242825] text-[#A39B8E] border-[#2C312E] hover:text-[#FAF6EE]'
-            }`}
+              }`}
             title={showWebcamPIP ? "Hide camera panel" : "Show camera panel"}
           >
             <Camera className="w-4 h-4" aria-hidden="true" />
@@ -561,11 +619,20 @@ export const LearningPlayer: React.FC<LearningPlayerProps> = ({ course }) => {
                     </div>
                   ) : (
                     <iframe
+                      ref={youtubeIframeRef}
                       key={`${youtubeEmbedUrl}-${ytRetryNonce}`}
                       src={youtubeEmbedUrl}
                       title={activeModule.title}
                       allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
                       allowFullScreen
+                      onLoad={() => {
+                        try {
+                          youtubeIframeRef.current?.contentWindow?.postMessage(
+                            JSON.stringify({ event: 'listening', id: 1 }),
+                            '*'
+                          );
+                        } catch { }
+                      }}
                       onError={() => setYtEmbedFailed(true)}
                       className="w-full h-full border-0"
                     />
@@ -584,13 +651,20 @@ export const LearningPlayer: React.FC<LearningPlayerProps> = ({ course }) => {
                       type="button"
                       onClick={() => {
                         window.dispatchEvent(new CustomEvent('eduflow:open_explainer', {
-                          detail: { timestamp: moduleStartOffset }
+                          detail: { timestamp: videoTimestamp || moduleStartOffset }
                         }));
                       }}
                       className="px-3 py-1.5 rounded-lg bg-[#E76F45]/15 text-[#E6A65D] border border-[#E76F45]/40 hover:bg-[#E76F45]/25 font-bold text-[11px] flex items-center space-x-1.5 transition-all shrink-0 shadow-sm interactive-btn"
                     >
                       <Sparkles className="w-3.5 h-3.5 text-[#E6A65D]" aria-hidden="true" />
                       <span>Ask AI Explainer</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setShowQuizModal(true)}
+                      className="px-3 py-1.5 rounded-lg bg-[#253B35]/60 text-[#F4EBDD] border border-[#2C312E] hover:bg-[#253B35] font-bold text-[11px] flex items-center space-x-1.5 transition-all shrink-0"
+                    >
+                      <span>Interactive Quiz</span>
                     </button>
                     {!isOffline && !ytEmbedFailed && (
                       <button
@@ -784,17 +858,17 @@ export const LearningPlayer: React.FC<LearningPlayerProps> = ({ course }) => {
                       activeIntervention.intervention_type === 'MICRO_QUIZ' ||
                       activeIntervention.intervention_type === 'TARGETED_QUIZ' ||
                       activeIntervention.intervention_type?.includes('QUIZ')) && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          dismissIntervention();
-                          setShowQuizModal(true);
-                        }}
-                        className="mt-2 px-3.5 py-1.5 rounded-lg bg-gradient-to-r from-[#E76F45] to-[#E6A65D] text-[#121413] font-mono font-bold text-xs hover:opacity-95 shadow-sm interactive-btn"
-                      >
-                        Start Check-In Quiz
-                      </button>
-                    )}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            dismissIntervention();
+                            setShowQuizModal(true);
+                          }}
+                          className="mt-2 px-3.5 py-1.5 rounded-lg bg-gradient-to-r from-[#E76F45] to-[#E6A65D] text-[#121413] font-mono font-bold text-xs hover:opacity-95 shadow-sm interactive-btn"
+                        >
+                          Start Check-In Quiz
+                        </button>
+                      )}
                     {activeIntervention.intervention_type === 'ATTENTION_ACTIVITY' && (
                       <button
                         type="button"
@@ -833,18 +907,16 @@ export const LearningPlayer: React.FC<LearningPlayerProps> = ({ course }) => {
                     type="button"
                     key={mod.id || idx}
                     onClick={() => setActiveModuleIndex(idx)}
-                    className={`w-full p-3.5 rounded-xl text-left transition-all interactive-btn flex items-center justify-between gap-3 group ${
-                      isActive
+                    className={`w-full p-3.5 rounded-xl text-left transition-all interactive-btn flex items-center justify-between gap-3 group ${isActive
                         ? 'bg-[#E76F45]/12 border border-[#E76F45]/45 text-[#FAF6EE] shadow-sm'
                         : 'bg-[#242825]/60 border border-[#2C312E] text-[#F4EBDD]/85 hover:bg-[#242825] hover:border-[#3B423E] hover:text-white'
-                    }`}
+                      }`}
                   >
                     <div className="flex items-center space-x-3 min-w-0">
-                      <div className={`w-7 h-7 rounded-lg flex items-center justify-center text-xs font-mono font-bold shrink-0 ${
-                        isActive
+                      <div className={`w-7 h-7 rounded-lg flex items-center justify-center text-xs font-mono font-bold shrink-0 ${isActive
                           ? 'bg-[#E76F45] text-[#FAF6EE]'
                           : 'bg-[#181B19] text-[#A39B8E] border border-[#2C312E] group-hover:text-[#E6A65D]'
-                      }`}>
+                        }`}>
                         {idx + 1}
                       </div>
                       <div className="min-w-0">
@@ -896,7 +968,7 @@ export const LearningPlayer: React.FC<LearningPlayerProps> = ({ course }) => {
             setCheckinQuestions(undefined);
             if (pausedForCheckinRef.current && videoRef.current) {
               pausedForCheckinRef.current = false;
-              videoRef.current.play().catch(() => {});
+              videoRef.current.play().catch(() => { });
             }
           }}
           courseId={courseId}
@@ -908,7 +980,7 @@ export const LearningPlayer: React.FC<LearningPlayerProps> = ({ course }) => {
           onCheckinCompleted={() => {
             if (pausedForCheckinRef.current && videoRef.current) {
               pausedForCheckinRef.current = false;
-              videoRef.current.play().catch(() => {});
+              videoRef.current.play().catch(() => { });
             }
           }}
           onNavigateToTopic={(weakTopic: string, timestampSeconds?: number) => {

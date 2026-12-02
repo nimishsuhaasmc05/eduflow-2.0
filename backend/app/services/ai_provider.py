@@ -417,13 +417,13 @@ class GeminiProvider(AIProvider):
             line_str = line.strip()
             if "STUDENT QUESTION:" in line_str:
                 question_clean = line_str.split(":", 1)[-1].strip()
-            elif "CURRENT COURSE / MODULE:" in line_str:
+            elif "CURRENT COURSE / MODULE:" in line_str or "CURRENT LESSON:" in line_str:
                 module_title = line_str.split(":", 1)[-1].strip()
-            elif "RETRIEVED COURSE CONTENT" in line_str:
+            elif "RETRIEVED COURSE CONTENT" in line_str or "RETRIEVED LESSON CONTENT" in line_str:
                 current_section = "RAG"
-            elif "COURSE KNOWLEDGE SUMMARY:" in line_str:
+            elif "COURSE KNOWLEDGE SUMMARY:" in line_str or "LESSON SUMMARY:" in line_str:
                 current_section = "SUMMARY"
-            elif "PEDAGOGICAL MODE:" in line_str or "RECENT CONVERSATION" in line_str or "CURRENT PLAYBACK" in line_str:
+            elif "PEDAGOGICAL MODE:" in line_str or "RECENT CONVERSATION" in line_str or "CURRENT PLAYBACK" in line_str or "INSTRUCTION:" in line_str:
                 current_section = None
             elif current_section == "RAG" and line_str and not ("No relevant" in line_str or "No specific" in line_str):
                 rag_snippets.append(line_str)

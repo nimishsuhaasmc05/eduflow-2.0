@@ -135,10 +135,10 @@ def test_false_positive_protections(env):
     res = _step_60s(db, s1.id, 1, 10, {"course_id": 1, "module_id": 10, "incorrect_answer_count": 1}, t0 + timedelta(minutes=6))
     assert not res["eligible"] and res["reason"] == "insufficient_evidence"
 
-    # 5. Two signals BEFORE 60s must NOT trigger
+    # 5. Two signals BEFORE 30s must NOT trigger
     AdaptiveCheckinService.reset_accumulators()
     _seed_signals(db, s1.id, 1, 10, t0 + timedelta(minutes=8), replays=2, confused=1)
-    for i in range(4):  # 3 * 15s = 45s < 60s
+    for i in range(2):  # 1 * 15s = 15s < 30s
         res = AdaptiveCheckinService.evaluate(
             db, s1.id,
             {"course_id": 1, "module_id": 10},
@@ -303,7 +303,7 @@ def test_authorization_and_concurrent_offer_protection(env):
     # Pre-accumulate 45s on module 10, then fire 4 concurrent evaluations at +60s
     db0 = Session()
     _seed_signals(db0, s1.id, 1, 10, t0, replays=2, confused=1)
-    for i in range(4):
+    for i in range(2):
         AdaptiveCheckinService.evaluate(
             db0, s1.id, {"course_id": 1, "module_id": 10},
             now=t0 + timedelta(seconds=i * 15),
@@ -315,7 +315,7 @@ def test_authorization_and_concurrent_offer_protection(env):
         try:
             return AdaptiveCheckinService.evaluate(
                 s, s1.id, {"course_id": 1, "module_id": 10},
-                now=t0 + timedelta(seconds=65),
+                now=t0 + timedelta(seconds=32),
             )
         finally:
             s.close()
@@ -424,30 +424,30 @@ def test_60s_boundaries_gaps_staleness_and_signal_independence(env):
     db, client, s1 = env["db"], env["client"], env["s1"]
     t0 = datetime.now(timezone.utc) - timedelta(minutes=20)
 
-    # 1. Evidence just below 60s (59s) -> insufficient_sustained_duration; at 60.0s -> eligible
+    # 1. Evidence just below 30s (29s) -> insufficient_sustained_duration; at 30.0s -> eligible
     AdaptiveCheckinService.reset_accumulators()
     _seed_signals(db, s1.id, 1, 10, t0, replays=2, confused=1)
-    for offset in [0, 15, 30, 45]:
+    for offset in [0, 15]:
         res = AdaptiveCheckinService.evaluate(
             db, s1.id, {"course_id": 1, "module_id": 10}, now=t0 + timedelta(seconds=offset)
         )
-    # Step 14s from 45s -> 59s (< 60s)
-    res_59 = AdaptiveCheckinService.evaluate(
-        db, s1.id, {"course_id": 1, "module_id": 10}, now=t0 + timedelta(seconds=59)
+    # Step 14s from 15s -> 29s (< 30s)
+    res_29 = AdaptiveCheckinService.evaluate(
+        db, s1.id, {"course_id": 1, "module_id": 10}, now=t0 + timedelta(seconds=29)
     )
-    assert res_59["eligible"] is False
-    assert res_59["reason"] == "insufficient_sustained_duration"
-    assert res_59["sustained_seconds"] == 59.0
+    assert res_29["eligible"] is False
+    assert res_29["reason"] == "insufficient_sustained_duration"
+    assert res_29["sustained_seconds"] == 29.0
 
-    # Step 1s -> 60.0s -> eligible!
-    res_60 = AdaptiveCheckinService.evaluate(
-        db, s1.id, {"course_id": 1, "module_id": 10}, now=t0 + timedelta(seconds=60)
+    # Step 1s -> 30.0s -> eligible!
+    res_30 = AdaptiveCheckinService.evaluate(
+        db, s1.id, {"course_id": 1, "module_id": 10}, now=t0 + timedelta(seconds=30)
     )
-    assert res_60["eligible"] is True
-    assert res_60["question_count"] == 3
+    assert res_30["eligible"] is True
+    assert res_30["question_count"] == 3
 
     # Dismiss without penalty and verify 300s cooldown boundary (299s blocked, 300s allowed)
-    sid = res_60["session_id"]
+    sid = res_30["session_id"]
     prof_before = db.query(LearnerProfile).filter(LearnerProfile.user_id == s1.id).first()
     mastery_before = dict(prof_before.concept_mastery)
     r_dis = AdaptiveCheckinService.respond(db, s1.id, sid, "dismiss", now=t0 + timedelta(seconds=65))
@@ -515,22 +515,22 @@ def test_60s_boundaries_gaps_staleness_and_signal_independence(env):
     db.commit()
     t_gap = stale_t + timedelta(minutes=6)
     _seed_signals(db, s1.id, 1, 10, t_gap, replays=2, confused=0, questions=2)
-    for offset in [0, 15, 30, 45]:
+    for offset in [0, 15]:
         AdaptiveCheckinService.evaluate(
             db, s1.id, {"course_id": 1, "module_id": 10}, now=t_gap + timedelta(seconds=offset)
         )
-    # 60s gap (> 45s MAX_EVIDENCE_GAP_SECONDS) -> resets to 0.0 instead of reaching 60s!
+    # 60s gap (> 45s MAX_EVIDENCE_GAP_SECONDS) -> resets to 0.0 instead of reaching 30s!
     res_gap = AdaptiveCheckinService.evaluate(
-        db, s1.id, {"course_id": 1, "module_id": 10}, now=t_gap + timedelta(seconds=105)
+        db, s1.id, {"course_id": 1, "module_id": 10}, now=t_gap + timedelta(seconds=75)
     )
     assert res_gap["eligible"] is False
     assert res_gap["reason"] == "insufficient_sustained_duration"
     assert res_gap["sustained_seconds"] == 0.0
 
-    # 6. Independent evidence from 2 other sources (2 replays + 2 tutor questions) succeeds at 60s
-    for offset in [15, 30, 45, 60]:
+    # 6. Independent evidence from 2 other sources (2 replays + 2 tutor questions) succeeds at 30s
+    for offset in [15, 30]:
         res_indep = AdaptiveCheckinService.evaluate(
-            db, s1.id, {"course_id": 1, "module_id": 10}, now=t_gap + timedelta(seconds=105 + offset)
+            db, s1.id, {"course_id": 1, "module_id": 10}, now=t_gap + timedelta(seconds=75 + offset)
         )
     assert res_indep["eligible"] is True
     assert res_indep["question_count"] == 3

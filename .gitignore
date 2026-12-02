@@ -105,3 +105,4 @@ media/
 
 # Temporary Vite files
 *.timestamp-*.mjs
+.neon

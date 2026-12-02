@@ -51,11 +51,25 @@ def ask_video_explainer(
         if course is not None:
             CourseSecurityService.verify_course_entitlement(db, current_user, course.id)
 
-    return VideoExplainerService.explain_at_timestamp(
+    resp = VideoExplainerService.explain_at_timestamp(
         db=db,
         user_id=current_user.id,
         query=query
     )
+    try:
+        from app.models.learning_signals import LearningSignalEvent
+        db.add(LearningSignalEvent(
+            student_id=current_user.id,
+            course_id=resolved_course_id,
+            module_id=query.module_id,
+            signal_type="question_asked",
+            timestamp_seconds=query.timestamp_seconds,
+            payload={"source": "video_explainer"},
+        ))
+        db.commit()
+    except Exception:
+        db.rollback()
+    return resp
 
 @router.get("/history/{module_id}", response_model=List[Dict[str, Any]])
 def get_module_explainer_history(

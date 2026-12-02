@@ -11,7 +11,7 @@ export interface RefreshResponsePayload {
   token_type?: string;
 }
 
-const EXCLUDED_AUTH_PATHS = ['/auth/login', '/auth/register', '/auth/refresh'];
+const EXCLUDED_AUTH_PATHS = ['/auth/login', '/auth/register', '/auth/refresh', '/auth/verify-firebase', '/auth/verify-email'];
 
 /**
  * Returns true if the request URL is an auth endpoint that must never trigger

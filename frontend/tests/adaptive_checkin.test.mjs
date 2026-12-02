@@ -35,10 +35,10 @@ test('AdaptiveQuizModal isolated 3-question check-in calls completeCheckin and n
   assert.match(src, /formal grades and course mastery are unaffected/);
 });
 
-test('closedLoopController and learnerStateClassifier enforce 60s sustained and 300s cooldown defaults', () => {
+test('closedLoopController and learnerStateClassifier enforce 30s sustained and 300s cooldown defaults', () => {
   const clf = fs.readFileSync(path.join(FRONTEND_SRC, 'services/learnerStateClassifier.ts'), 'utf-8');
   const ctrl = fs.readFileSync(path.join(FRONTEND_SRC, 'services/closedLoopController.ts'), 'utf-8');
-  assert.match(clf, /SUSTAINED_LOW_MS:\s*60000/);
+  assert.match(clf, /SUSTAINED_LOW_MS:\s*30000/);
   assert.match(ctrl, /minTriggerIntervalMs:\s*number\s*=\s*300000/);
 });
 
@@ -72,7 +72,7 @@ test('LearningPlayer and api.ts support module-aware getActiveCheckin and nullab
   const api = fs.readFileSync(path.join(FRONTEND_SRC, 'services/api.ts'), 'utf-8');
   const nav = fs.readFileSync(path.join(FRONTEND_SRC, 'components/common/Navbar.tsx'), 'utf-8');
   assert.match(lp, /adaptiveApi\.getActiveCheckin\(courseId,\s*moduleId\)/);
-  assert.match(lp, /metrics\.primary_state !== 'INSUFFICIENT_DATA' \? metrics\.attention : null/);
+  assert.match(lp, /metrics\.primary_state !== 'INSUFFICIENT_DATA' \? metrics\.attention : null|m\.primary_state !== 'INSUFFICIENT_DATA' \? m\.attention : null/);
   assert.match(api, /module_id=\$\{moduleId\}/);
   assert.match(nav, /metrics\.attention !== null/);
 });
@@ -161,9 +161,9 @@ test('Runtime behavior: missing face emits null metrics, 0.0 confidence, and tri
   globalThis.window = {
     isSecureContext: true,
     location: { hostname: 'localhost', host: 'localhost:5173', origin: 'http://localhost:5173' },
-    FaceMesh: class { setOptions() {} onResults() {} async initialize() {} async send() {} async close() {} },
-    addEventListener: () => {},
-    dispatchEvent: () => {},
+    FaceMesh: class { setOptions() { } onResults() { } async initialize() { } async send() { } async close() { } },
+    addEventListener: () => { },
+    dispatchEvent: () => { },
     CustomEvent: class CustomEvent { constructor(name, opts) { this.name = name; this.detail = opts?.detail; } },
   };
   globalThis.requestAnimationFrame = () => 777;
@@ -222,7 +222,7 @@ test('Runtime behavior: missing face emits null metrics, 0.0 confidence, and tri
     });
     const statesDenied = [];
     const ve = new ClientVisionEngine();
-    await ve.start({ srcObject: null, play: async () => {}, videoWidth: 640, videoHeight: 480, readyState: 4 }, { getContext: () => null, width: 640, height: 480 }, (st) => statesDenied.push(st.status));
+    await ve.start({ srcObject: null, play: async () => { }, videoWidth: 640, videoHeight: 480, readyState: 4 }, { getContext: () => null, width: 640, height: 480 }, (st) => statesDenied.push(st.status));
     assert.ok(statesDenied.includes('PERMISSION_DENIED'));
 
     // 7. ClientVisionEngine camera disconnect (onended), mute (onmute), unmute (onunmute), and stop cleanup
@@ -244,8 +244,8 @@ test('Runtime behavior: missing face emits null metrics, 0.0 confidence, and tri
     const liveStates = [];
     const ve2 = new ClientVisionEngine();
     await ve2.start(
-      { srcObject: null, play: async () => {}, videoWidth: 640, videoHeight: 480, readyState: 4 },
-      { getContext: () => ({ clearRect: () => {}, fillRect: () => {} }), width: 640, height: 480 },
+      { srcObject: null, play: async () => { }, videoWidth: 640, videoHeight: 480, readyState: 4 },
+      { getContext: () => ({ clearRect: () => { }, fillRect: () => { } }), width: 640, height: 480 },
       (st) => liveStates.push({ ...st })
     );
     assert.equal(typeof track.onended, 'function');
@@ -274,7 +274,7 @@ test('Runtime behavior: missing face emits null metrics, 0.0 confidence, and tri
     globalThis.performance = prevPerf;
     globalThis.requestAnimationFrame = prevRaf;
     globalThis.cancelAnimationFrame = prevCaf;
-    try { fs.unlinkSync(tmpOut); } catch {}
+    try { fs.unlinkSync(tmpOut); } catch { }
   }
 });
 
@@ -335,8 +335,8 @@ test('Runtime behavior: LearnerStateClassifier requires 60s sustained disengagem
   let fakeNow = 0;
   globalThis.performance = { now: () => fakeNow };
   globalThis.window = {
-    addEventListener: () => {},
-    dispatchEvent: () => {},
+    addEventListener: () => { },
+    dispatchEvent: () => { },
     CustomEvent: class CustomEvent { constructor(name, opts) { this.name = name; this.detail = opts?.detail; } },
   };
 
@@ -381,15 +381,15 @@ test('Runtime behavior: LearnerStateClassifier requires 60s sustained disengagem
     }
     // lowEngagementStartTime begins once sufficientData (20 observations) is reached (~20000ms)
     const lowStart = fakeNow;
-    while (fakeNow < lowStart + 55000) {
+    while (fakeNow < lowStart + 25000) {
       fakeNow += 200;
       const res = clf.classify(lowMetrics, lowDebug, true, 'LEFT', -25, 0);
       assert.notEqual(res.state, 'LOW_ENGAGEMENT');
     }
 
-    // Cross 60s + 2s hold state -> transitions to LOW_ENGAGEMENT
+    // Cross 30s + 2s hold state -> transitions to LOW_ENGAGEMENT
     let finalRes;
-    while (fakeNow <= lowStart + 64000) {
+    while (fakeNow <= lowStart + 34000) {
       fakeNow += 200;
       finalRes = clf.classify(lowMetrics, lowDebug, true, 'LEFT', -25, 0);
     }
@@ -397,6 +397,6 @@ test('Runtime behavior: LearnerStateClassifier requires 60s sustained disengagem
   } finally {
     globalThis.window = prevWindow;
     globalThis.performance = prevPerf;
-    try { fs.unlinkSync(tmpOut); } catch {}
+    try { fs.unlinkSync(tmpOut); } catch { }
   }
 });

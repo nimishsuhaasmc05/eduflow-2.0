@@ -29,7 +29,7 @@ from app.services.agents.quiz_agent import QuizAgent
 
 logger = logging.getLogger(__name__)
 
-SUSTAINED_EVIDENCE_SECONDS = 60.0
+SUSTAINED_EVIDENCE_SECONDS = 30.0
 PROVISIONAL_CONFIDENCE_THRESHOLD = 0.75
 COOLDOWN_SECONDS = 300
 OFFER_EXPIRY_SECONDS = 180
@@ -946,7 +946,7 @@ class AdaptiveCheckinService:
                 "required_seconds": SUSTAINED_EVIDENCE_SECONDS,
                 "confidence": round(min(confidence_score, 0.95), 3),
                 "confidence_is_provisional": True,
-                "message": "Sustained evidence duration has not reached 60 seconds.",
+                "message": "Sustained evidence duration has not reached 30 seconds.",
             }
 
         # Safeguard 3: Conservative evidence-based confidence gate (>= 0.75 provisional)

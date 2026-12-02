@@ -262,7 +262,7 @@ def verify_firebase_user(db: Session, email: str, id_token: str) -> Dict[str, An
             detail="Firebase ID token email does not match requested account.",
         )
 
-    if not claims.get("email_verified", False):
+    if claims.get("email_verified") is not True:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Firebase reports this email address is not yet verified. Please click the link in your email.",

@@ -16,8 +16,8 @@ export const LEARNER_CONFIG = {
 
   // 2. Gaze & Head Orientation Thresholds
   GAZE_DEVIATION_ANGLE_DEG: 15,         // Degrees offset to trigger approximate gaze deviation
-  HEAD_YAW_THRESHOLD_DEG: 16,           // Approximate head turn threshold
-  HEAD_PITCH_DOWN_THRESHOLD_DEG: 13,    // Pitch down >= 13 deg indicates looking down towards desk/phone
+  HEAD_YAW_THRESHOLD_DEG: 22,           // Approximate head turn threshold
+  HEAD_PITCH_DOWN_THRESHOLD_DEG: 22,    // Pitch down >= 22 deg indicates looking down towards desk/phone
   HEAD_PITCH_UP_THRESHOLD_DEG: 18,      // Pitch up >= 18 deg indicates looking up away from screen
   GAZE_BRIEF_FILTER_MS: 1500,           // Natural brief glances under 1.5s filtered out by temporal smoothing
   HEAD_BRIEF_FILTER_MS: 1500,           // Head movements under 1.5s filtered out

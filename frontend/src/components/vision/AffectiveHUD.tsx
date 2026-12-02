@@ -64,6 +64,20 @@ export const AffectiveHUD: React.FC<{ compact?: boolean }> = ({ compact = false 
         label: 'Focused',
       };
     }
+    if (stateInfo.state === 'ENGAGED') {
+      return {
+        bg: 'bg-sky-950/80 text-sky-400 border-sky-800/80',
+        icon: CheckCircle2,
+        label: 'Engaged',
+      };
+    }
+    if (stateInfo.state === 'INSUFFICIENT_DATA') {
+      return {
+        bg: 'bg-[#242825] text-[#A39B8E] border-[#2C312E]',
+        icon: Activity,
+        label: 'Calibrating…',
+      };
+    }
     if (stateInfo.state === 'NEEDS_SUPPORT') {
       return {
         bg: 'bg-[#E76F45]/15 text-[#E6A65D] border-[#E76F45]/40',

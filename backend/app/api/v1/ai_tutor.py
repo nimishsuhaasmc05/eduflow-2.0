@@ -71,6 +71,19 @@ def ask_ai_tutor(
         module_id=query.module_id,
         xp_earned=15
     )
+    try:
+        from app.models.learning_signals import LearningSignalEvent
+        db.add(LearningSignalEvent(
+            student_id=current_user.id,
+            course_id=query.course_id,
+            module_id=query.module_id,
+            signal_type="question_asked",
+            timestamp_seconds=query.current_timestamp,
+            payload={"source": "ai_tutor"},
+        ))
+        db.commit()
+    except Exception:
+        db.rollback()
     return resp
 
 @router.post("/library/action", response_model=LibraryActionResponse, dependencies=[Depends(_tutor_rate_limit)])

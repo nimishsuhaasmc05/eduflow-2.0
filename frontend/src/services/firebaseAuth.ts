@@ -47,10 +47,17 @@ export const registerWithFirebase = async (email: string, password: string): Pro
   return userCredential.user;
 };
 
+export const DEFAULT_RESEND_COOLDOWN_SECONDS = 60;
+export const FIREBASE_THROTTLE_COOLDOWN_SECONDS = 180;
+
+export const isFirebaseThrottleError = (err: any): boolean => {
+  return err?.code === 'auth/too-many-requests' || err?.code === 'auth/quota-exceeded';
+};
+
 /**
  * Sends or resends the Firebase email verification link to the user.
  * Awaits the Firebase send operation and returns void on success, or throws an error on failure.
- * If custom URL settings fail due to unauthorized domain, retries with default settings.
+ * Never retries throttling errors; only falls back to default ActionCodeSettings on continue-URI config rejection.
  */
 export const sendFirebaseVerificationEmail = async (user?: FirebaseUser | null): Promise<void> => {
   assertFirebaseConfigured();
@@ -65,10 +72,16 @@ export const sendFirebaseVerificationEmail = async (user?: FirebaseUser | null):
   try {
     await sendEmailVerification(targetUser, settings);
   } catch (err: any) {
-    // If the domain is not in Firebase's authorized continue-urls, retry without custom ActionCodeSettings
+    if (isFirebaseThrottleError(err)) {
+      console.warn("[FIREBASE AUTH] Verification email throttled:", err?.code);
+      throw err;
+    }
+    // Only retry without custom ActionCodeSettings if the continue-URI domain is not authorized
     if (err?.code === 'auth/unauthorized-continue-uri' || err?.code === 'auth/invalid-continue-uri') {
+      console.warn("[FIREBASE AUTH] Custom continue-URI rejected; retrying with default Firebase action URL:", err?.code);
       await sendEmailVerification(targetUser);
     } else {
+      console.warn("[FIREBASE AUTH] Verification email error:", err?.code || err?.message);
       throw err;
     }
   }

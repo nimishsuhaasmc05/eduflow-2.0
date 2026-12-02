@@ -71,7 +71,8 @@ class ContentAgent:
                         module_id=module_id,
                         video_url=resolved_url,
                         title=resolved_title or "Video Lesson",
-                        description=description or ""
+                        description=description or "",
+                        transcript=(mod_obj.transcript if mod_obj and mod_obj.transcript else None),
                     )
                 if not vk and not module_id and course_id:
                     vk = db.query(VideoKnowledge).filter(VideoKnowledge.course_id == course_id).first()

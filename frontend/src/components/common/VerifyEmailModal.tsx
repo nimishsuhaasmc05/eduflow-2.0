@@ -2,7 +2,13 @@ import React, { useState, useRef } from 'react';
 import { Mail, CheckCircle2, AlertTriangle, RefreshCw, Send } from 'lucide-react';
 import { authApi, formatApiError } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
-import { sendFirebaseVerificationEmail, formatFirebaseError } from '../../services/firebaseAuth';
+import {
+  sendFirebaseVerificationEmail,
+  formatFirebaseError,
+  isFirebaseThrottleError,
+  DEFAULT_RESEND_COOLDOWN_SECONDS,
+  FIREBASE_THROTTLE_COOLDOWN_SECONDS,
+} from '../../services/firebaseAuth';
 import { firebaseAuth } from '../../config/firebase';
 import { useDialogA11y } from './Modal';
 
@@ -51,13 +57,16 @@ export const VerifyEmailModal: React.FC<VerifyEmailModalProps> = ({ email, onVer
       if (firebaseAuth.currentUser) {
         await sendFirebaseVerificationEmail(firebaseAuth.currentUser);
         setMessage("Verification email requested successfully via Firebase Authentication. Please check your inbox and Spam/Junk folder.");
-        startCooldown(60);
+        startCooldown(DEFAULT_RESEND_COOLDOWN_SECONDS);
       } else {
         const res = await authApi.resendVerification(email);
         setMessage(res.message || "A fresh verification link has been sent to your email address.");
-        startCooldown(res.cooldown_seconds || 60);
+        startCooldown(res.cooldown_seconds || DEFAULT_RESEND_COOLDOWN_SECONDS);
       }
     } catch (err: any) {
+      if (isFirebaseThrottleError(err)) {
+        startCooldown(FIREBASE_THROTTLE_COOLDOWN_SECONDS);
+      }
       const msg = formatFirebaseError(err, formatApiError(err, "Failed to resend verification email. Please try again."));
       setError(msg);
     } finally {

@@ -5,7 +5,10 @@ import { useAuth } from '../context/AuthContext';
 import { 
   registerWithFirebase, 
   sendFirebaseVerificationEmail, 
-  formatFirebaseError 
+  formatFirebaseError,
+  isFirebaseThrottleError,
+  DEFAULT_RESEND_COOLDOWN_SECONDS,
+  FIREBASE_THROTTLE_COOLDOWN_SECONDS,
 } from '../services/firebaseAuth';
 import { firebaseAuth } from '../config/firebase';
 import { 
@@ -37,11 +40,18 @@ export const Register: React.FC = () => {
   const [checkVerificationMsg, setCheckVerificationMsg] = useState<string | null>(null);
 
   const isSubmittingRef = useRef(false);
+  const isResendingRef = useRef(false);
+  const cooldownTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const navigate = useNavigate();
   const { checkVerificationStatus } = useAuth();
 
   useEffect(() => {
     document.title = 'EduFlow | Create Account';
+    return () => {
+      if (cooldownTimerRef.current) {
+        clearInterval(cooldownTimerRef.current);
+      }
+    };
   }, []);
 
   const validateInputs = (): string | null => {
@@ -74,12 +84,18 @@ export const Register: React.FC = () => {
     return null;
   };
 
-  const startCooldownTimer = (seconds: number = 60) => {
+  const startCooldownTimer = (seconds: number = DEFAULT_RESEND_COOLDOWN_SECONDS) => {
+    if (cooldownTimerRef.current) {
+      clearInterval(cooldownTimerRef.current);
+    }
     setResendCooldown(seconds);
-    const timer = setInterval(() => {
+    cooldownTimerRef.current = setInterval(() => {
       setResendCooldown(prev => {
         if (prev <= 1) {
-          clearInterval(timer);
+          if (cooldownTimerRef.current) {
+            clearInterval(cooldownTimerRef.current);
+            cooldownTimerRef.current = null;
+          }
           return 0;
         }
         return prev - 1;
@@ -88,29 +104,42 @@ export const Register: React.FC = () => {
   };
 
   const handleResend = async () => {
-    if (!registeredEmail || resendCooldown > 0 || resending) return;
+    if (!registeredEmail || resendCooldown > 0 || resending || isResendingRef.current) return;
+    isResendingRef.current = true;
     setResending(true);
     setResendMsg(null);
     setResendErr(null);
     try {
-      // 1. Try Firebase Auth verification resend
-      await sendFirebaseVerificationEmail(firebaseAuth.currentUser);
-      setResendMsg('Verification email requested successfully via Firebase Authentication. Please check your inbox and Spam/Junk folder.');
-      setEmailDeliverySuccess(true);
-      setEmailDeliveryError(null);
-      startCooldownTimer(60);
-    } catch (fbErr: any) {
-      console.warn('Firebase resend error, attempting backend fallback:', fbErr);
-      try {
-        const res = await authApi.resendVerification(registeredEmail);
-        setResendMsg(res.message || 'A fresh verification link has been dispatched to your email.');
-        startCooldownTimer(res.cooldown_seconds || 60);
-      } catch (apiErr: any) {
-        const friendly = formatFirebaseError(fbErr, formatApiError(apiErr, 'Failed to resend verification email. Please try again.'));
-        setResendErr(friendly);
+      if (firebaseAuth.currentUser) {
+        try {
+          await sendFirebaseVerificationEmail(firebaseAuth.currentUser);
+          setResendMsg('Verification email requested successfully via Firebase Authentication. Please check your inbox and Spam/Junk folder.');
+          setEmailDeliverySuccess(true);
+          setEmailDeliveryError(null);
+          startCooldownTimer(DEFAULT_RESEND_COOLDOWN_SECONDS);
+          return;
+        } catch (fbErr: any) {
+          if (isFirebaseThrottleError(fbErr)) {
+            startCooldownTimer(FIREBASE_THROTTLE_COOLDOWN_SECONDS);
+            setResendErr(formatFirebaseError(fbErr));
+            return;
+          }
+          console.warn('Firebase resend error, attempting backend fallback:', fbErr?.code || fbErr?.message);
+          const res = await authApi.resendVerification(registeredEmail);
+          setResendMsg(res.message || 'A fresh verification link has been dispatched to your email.');
+          startCooldownTimer(res.cooldown_seconds || DEFAULT_RESEND_COOLDOWN_SECONDS);
+          return;
+        }
       }
+      const res = await authApi.resendVerification(registeredEmail);
+      setResendMsg(res.message || 'A fresh verification link has been dispatched to your email.');
+      startCooldownTimer(res.cooldown_seconds || DEFAULT_RESEND_COOLDOWN_SECONDS);
+    } catch (err: any) {
+      const friendly = formatFirebaseError(err, formatApiError(err, 'Failed to resend verification email. Please try again.'));
+      setResendErr(friendly);
     } finally {
       setResending(false);
+      isResendingRef.current = false;
     }
   };
 
@@ -166,44 +195,22 @@ export const Register: React.FC = () => {
     try {
       fbUser = await registerWithFirebase(trimmedEmail, password);
     } catch (fbErr: any) {
-      console.warn('[FIREBASE REGISTRATION NOTICE]', fbErr);
-      const code = fbErr?.code || '';
-      if (code === 'auth/email-already-in-use') {
-        setError('An account with this email address already exists. Please sign in instead.');
-        setLoading(false);
-        isSubmittingRef.current = false;
-        setSubmittingStep('idle');
-        return;
-      }
-      if (code === 'auth/invalid-email' || code === 'auth/weak-password') {
-        setError(formatFirebaseError(fbErr));
-        setLoading(false);
-        isSubmittingRef.current = false;
-        setSubmittingStep('idle');
-        return;
-      }
-      if (code === 'auth/api-key-not-valid' || code === 'auth/invalid-api-key') {
-        setError(formatFirebaseError(fbErr));
-        setLoading(false);
-        isSubmittingRef.current = false;
-        setSubmittingStep('idle');
-        return;
-      }
-      // If network failure
-      if (code === 'auth/network-request-failed') {
-        setError(formatFirebaseError(fbErr));
-        setLoading(false);
-        isSubmittingRef.current = false;
-        setSubmittingStep('idle');
-        return;
-      }
+      console.warn('[FIREBASE REGISTRATION ERROR]', fbErr?.code || fbErr?.message);
+      setError(formatFirebaseError(fbErr, 'Unable to initialize account verification. Please try again.'));
+      setLoading(false);
+      isSubmittingRef.current = false;
+      setSubmittingStep('idle');
+      return;
     }
 
     // STEP 2: Create EduFlow Backend PostgreSQL profile
     try {
       await authApi.register(payload);
     } catch (apiErr: any) {
-      console.error('[BACKEND REGISTRATION ERROR]', apiErr);
+      console.error('[BACKEND REGISTRATION ERROR]', apiErr?.response?.status || apiErr?.message);
+      if (fbUser && typeof fbUser.delete === 'function') {
+        await fbUser.delete().catch(() => {});
+      }
       const friendlyMsg = formatApiError(apiErr, 'Unable to create your account in EduFlow.');
       setError(friendlyMsg);
       setLoading(false);
@@ -212,7 +219,7 @@ export const Register: React.FC = () => {
       return;
     }
 
-    // STEP 3: Dispatch Firebase Email Verification
+    // STEP 3: Dispatch Firebase Email Verification (single request)
     setSubmittingStep('sending_email');
     try {
       const targetUser = fbUser || firebaseAuth.currentUser;
@@ -220,15 +227,19 @@ export const Register: React.FC = () => {
         await sendFirebaseVerificationEmail(targetUser);
         setEmailDeliverySuccess(true);
         setEmailDeliveryError(null);
+        startCooldownTimer(DEFAULT_RESEND_COOLDOWN_SECONDS);
       } else {
         setEmailDeliverySuccess(false);
         setEmailDeliveryError("Unable to locate active Firebase user session. Please use the resend button below to request a verification email.");
       }
     } catch (sendErr: any) {
-      console.error('[FIREBASE EMAIL SEND ERROR]', sendErr);
+      console.error('[FIREBASE EMAIL SEND ERROR]', sendErr?.code || sendErr?.message);
       const friendlySendMsg = formatFirebaseError(sendErr, 'Failed to send verification email.');
       setEmailDeliveryError(friendlySendMsg);
       setEmailDeliverySuccess(false);
+      if (isFirebaseThrottleError(sendErr)) {
+        startCooldownTimer(FIREBASE_THROTTLE_COOLDOWN_SECONDS);
+      }
     }
 
     // STEP 4: Transition to Verification Pending Screen

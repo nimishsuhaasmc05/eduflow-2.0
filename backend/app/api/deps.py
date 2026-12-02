@@ -44,6 +44,8 @@ def _resolve_user_from_token(db: Session, token: str) -> Optional[User]:
         user.is_verified = True
         db.commit()
         db.refresh(user)
+    elif is_firebase_token and not user.is_verified:
+        return None
 
     return user
 
@@ -104,5 +106,12 @@ def get_current_user(db: Session = Depends(get_db), token: str = Depends(oauth2_
         user.is_verified = True
         db.commit()
         db.refresh(user)
+    elif is_firebase_token and not user.is_verified:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Email address not verified. Please verify your email before accessing this resource."
+        )
+    elif is_firebase_token and not user.is_verified:
+        return None
 
     return user

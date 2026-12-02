@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import { User } from '../types';
 import { authApi, getStoredToken as getApiStoredToken, setStoredToken } from '../services/api';
 import { firebaseAuth } from '../config/firebase';
@@ -26,6 +26,8 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<User | null>(null);
+  const userRef = useRef<User | null>(null);
+  userRef.current = user;
   const [firebaseUser, setFirebaseUser] = useState<FirebaseUser | null>(null);
   const [isEmailVerified, setIsEmailVerified] = useState<boolean>(true);
   const [loading, setLoading] = useState<boolean>(true);
@@ -36,11 +38,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setFirebaseUser(fbUser);
       if (fbUser) {
         setIsEmailVerified(fbUser.emailVerified);
+        const currentUser = userRef.current;
         // If Firebase confirms verified but local backend user is still not verified, sync to backend
-        if (fbUser.emailVerified && user && !user.is_verified) {
+        if (fbUser.emailVerified && currentUser && !currentUser.is_verified) {
           try {
-            const idToken = await fbUser.getIdToken();
-            await authApi.verifyFirebaseEmail(fbUser.email || user.email, idToken);
+            const idToken = await fbUser.getIdToken(true);
+            await authApi.verifyFirebaseEmail(fbUser.email || currentUser.email, idToken);
             const fresh = await authApi.getMe();
             setUser(fresh);
           } catch (e) {
@@ -130,15 +133,24 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       if (verified) {
         try {
-          const idToken = await currentFbUser.getIdToken();
-          await authApi.verifyFirebaseEmail(currentFbUser.email || user?.email || '', idToken);
+          const idToken = await currentFbUser.getIdToken(true);
+          const syncRes = await authApi.verifyFirebaseEmail(currentFbUser.email || userRef.current?.email || '', idToken);
+          if (syncRes?.access_token) {
+            setStoredToken(syncRes.access_token);
+          }
+          if (syncRes?.user) {
+            setUser(syncRes.user);
+            return Boolean(syncRes.user.is_verified);
+          }
           const freshUser = await authApi.getMe();
           setUser(freshUser);
+          return Boolean(freshUser?.is_verified);
         } catch (e) {
           console.warn("Failed to sync Firebase verification status to backend:", e);
+          return false;
         }
       }
-      return verified;
+      return false;
     }
 
     // Fallback: If no Firebase session is active, check PostgreSQL backend directly

@@ -1,11 +1,15 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useSearchParams, useNavigate, Link } from 'react-router-dom';
 import { authApi, formatApiError } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { 
   verifyFirebaseActionCode, 
   sendFirebaseVerificationEmail, 
-  formatFirebaseError 
+  loginWithFirebase,
+  formatFirebaseError,
+  isFirebaseThrottleError,
+  DEFAULT_RESEND_COOLDOWN_SECONDS,
+  FIREBASE_THROTTLE_COOLDOWN_SECONDS,
 } from '../services/firebaseAuth';
 import { firebaseAuth } from '../config/firebase';
 import { BrainCircuit, CheckCircle2, AlertTriangle, RefreshCw, Send, ArrowRight, Mail, LogIn } from 'lucide-react';
@@ -22,6 +26,9 @@ export const VerifyEmail: React.FC = () => {
 
   const [loading, setLoading] = useState<boolean>(Boolean(token || oobCode));
   const [success, setSuccess] = useState<boolean>(false);
+  const [needsLoginSync, setNeedsLoginSync] = useState<boolean>(false);
+  const [syncPassword, setSyncPassword] = useState<string>('');
+  const [syncingAccount, setSyncingAccount] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const [emailInput, setEmailInput] = useState<string>(initialEmail);
 
@@ -32,9 +39,16 @@ export const VerifyEmail: React.FC = () => {
   const [resendError, setResendError] = useState<string | null>(null);
   const [resending, setResending] = useState<boolean>(false);
   const [cooldown, setCooldown] = useState<number>(0);
+  const isResendingRef = useRef(false);
+  const cooldownTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   useEffect(() => {
     document.title = 'EduFlow | Verify Email';
+    return () => {
+      if (cooldownTimerRef.current) {
+        clearInterval(cooldownTimerRef.current);
+      }
+    };
   }, []);
 
   // Process incoming verification link (either Firebase oobCode or backend token)
@@ -51,28 +65,27 @@ export const VerifyEmail: React.FC = () => {
       if (oobCode) {
         try {
           await verifyFirebaseActionCode(oobCode);
-          let idToken: string | undefined = undefined;
           if (firebaseAuth.currentUser) {
-            try {
-              idToken = await firebaseAuth.currentUser.getIdToken();
-            } catch {
-              // fallback
-            }
-          }
-          const syncEmail = emailInput || firebaseAuth.currentUser?.email;
-          if (syncEmail && idToken) {
-            try {
+            const idToken = await firebaseAuth.currentUser.getIdToken(true);
+            const syncEmail = initialEmail || firebaseAuth.currentUser.email;
+            if (syncEmail && idToken) {
               await authApi.verifyFirebaseEmail(syncEmail, idToken);
-            } catch (syncErr) {
-              console.warn("Backend sync notice after action code verification:", syncErr);
+              if (isMounted) setSuccess(true);
+            } else if (isMounted) {
+              setNeedsLoginSync(true);
             }
-          }
-          if (isMounted) {
-            setSuccess(true);
+          } else if (isMounted) {
+            // Opened in a different browser / incognito session with no active Firebase session
+            setNeedsLoginSync(true);
           }
         } catch (fbErr: any) {
           if (isMounted) {
-            setError(formatFirebaseError(fbErr, 'The verification link is invalid or expired. Please request a new link.'));
+            setError(
+              formatFirebaseError(
+                fbErr,
+                formatApiError(fbErr, 'The verification link is invalid or expired. Please request a new link.')
+              )
+            );
           }
         } finally {
           if (isMounted) setLoading(false);
@@ -102,19 +115,50 @@ export const VerifyEmail: React.FC = () => {
     return () => {
       isMounted = false;
     };
-  }, [token, oobCode, emailInput]);
+  }, [token, oobCode, initialEmail]);
 
-  const startCooldown = (sec: number = 60) => {
+  const startCooldown = (sec: number = DEFAULT_RESEND_COOLDOWN_SECONDS) => {
+    if (cooldownTimerRef.current) {
+      clearInterval(cooldownTimerRef.current);
+    }
     setCooldown(sec);
-    const timer = setInterval(() => {
+    cooldownTimerRef.current = setInterval(() => {
       setCooldown((prev) => {
         if (prev <= 1) {
-          clearInterval(timer);
+          if (cooldownTimerRef.current) {
+            clearInterval(cooldownTimerRef.current);
+            cooldownTimerRef.current = null;
+          }
           return 0;
         }
         return prev - 1;
       });
     }, 1000);
+  };
+
+  const handleCrossBrowserSync = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const targetEmail = emailInput.trim().toLowerCase();
+    if (!targetEmail || !syncPassword || syncingAccount) return;
+    setSyncingAccount(true);
+    setError(null);
+    try {
+      const fbUser = await loginWithFirebase(targetEmail, syncPassword);
+      await fbUser.reload();
+      if (!fbUser.emailVerified) {
+        setError('Firebase reports this email is not verified yet. Please click the verification link in your email.');
+        return;
+      }
+      const idToken = await fbUser.getIdToken(true);
+      await authApi.verifyFirebaseEmail(fbUser.email || targetEmail, idToken);
+      setNeedsLoginSync(false);
+      setSuccess(true);
+      setSyncPassword('');
+    } catch (err: any) {
+      setError(formatFirebaseError(err, formatApiError(err, 'Unable to complete account activation.')));
+    } finally {
+      setSyncingAccount(false);
+    }
   };
 
   const handleCheckAgain = async () => {
@@ -144,8 +188,9 @@ export const VerifyEmail: React.FC = () => {
       setResendError('Please enter your account email address.');
       return;
     }
-    if (cooldown > 0 || resending) return;
+    if (cooldown > 0 || resending || isResendingRef.current) return;
 
+    isResendingRef.current = true;
     setResending(true);
     setResendMessage(null);
     setResendError(null);
@@ -155,18 +200,22 @@ export const VerifyEmail: React.FC = () => {
       if (firebaseAuth.currentUser) {
         await sendFirebaseVerificationEmail(firebaseAuth.currentUser);
         setResendMessage('Verification email requested successfully via Firebase Authentication. Please check your inbox and Spam folder.');
-        startCooldown(60);
+        startCooldown(DEFAULT_RESEND_COOLDOWN_SECONDS);
       } else if (trimmed) {
         // 2. Try backend rate-limited resend
         const res = await authApi.resendVerification(trimmed);
         setResendMessage(res.message || 'If an account exists with this email, a verification link has been sent.');
-        startCooldown(res.cooldown_seconds || 60);
+        startCooldown(res.cooldown_seconds || DEFAULT_RESEND_COOLDOWN_SECONDS);
       }
     } catch (err: any) {
+      if (isFirebaseThrottleError(err)) {
+        startCooldown(FIREBASE_THROTTLE_COOLDOWN_SECONDS);
+      }
       const msg = formatFirebaseError(err, formatApiError(err, 'Failed to resend verification email. Please try again.'));
       setResendError(msg);
     } finally {
       setResending(false);
+      isResendingRef.current = false;
     }
   };
 
@@ -235,8 +284,49 @@ export const VerifyEmail: React.FC = () => {
             </div>
           )}
 
+          {/* State 2B: Cross-Browser / Incognito Sync Required */}
+          {!loading && !success && needsLoginSync && (
+            <form onSubmit={handleCrossBrowserSync} className="p-6 rounded-2xl bg-[#EFE3D0] dark:bg-[#242825] border border-[#E2D5C1] dark:border-[#2C312E] space-y-4">
+              <div className="space-y-1">
+                <h3 className="text-base font-extrabold text-[#1D2421] dark:text-[#F4EBDD]">Email Confirmed — Complete Activation</h3>
+                <p className="text-xs text-[#5C6660] dark:text-[#A39B8E] leading-relaxed">
+                  You opened this verification link in a new browser or private session. Enter your email and password once to sync activation with EduFlow.
+                </p>
+              </div>
+              {error && (
+                <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-600 dark:text-rose-400 text-xs">
+                  {error}
+                </div>
+              )}
+              <input
+                type="email"
+                required
+                value={emailInput}
+                onChange={(e) => setEmailInput(e.target.value)}
+                placeholder="Account email"
+                className="w-full bg-white dark:bg-[#1C1F1D] border border-[#E2D5C1] dark:border-[#2C312E] rounded-xl px-4 py-2.5 text-xs text-[#1D2421] dark:text-[#F4EBDD]"
+              />
+              <input
+                type="password"
+                required
+                value={syncPassword}
+                onChange={(e) => setSyncPassword(e.target.value)}
+                placeholder="Account password"
+                className="w-full bg-white dark:bg-[#1C1F1D] border border-[#E2D5C1] dark:border-[#2C312E] rounded-xl px-4 py-2.5 text-xs text-[#1D2421] dark:text-[#F4EBDD]"
+              />
+              <button
+                type="submit"
+                disabled={syncingAccount}
+                className="w-full py-3 px-4 rounded-xl bg-[#253B35] hover:bg-[#1D2F2A] dark:bg-[#E76F45] dark:hover:bg-[#D45E34] text-white font-mono font-bold text-xs flex items-center justify-center space-x-2"
+              >
+                <LogIn className="w-4 h-4" />
+                <span>{syncingAccount ? 'ACTIVATING ACCOUNT…' : 'ACTIVATE & CONTINUE'}</span>
+              </button>
+            </form>
+          )}
+
           {/* State 3: Pending Verification or Error State */}
-          {!loading && !success && (
+          {!loading && !success && !needsLoginSync && (
             <div className="space-y-5">
               {error && (
                 <div className="p-4 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-600 dark:text-rose-400 text-xs flex items-start space-x-3">

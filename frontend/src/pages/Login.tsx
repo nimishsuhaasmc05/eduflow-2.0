@@ -5,7 +5,10 @@ import { authApi, formatApiError } from '../services/api';
 import { 
   loginWithFirebase, 
   sendFirebaseVerificationEmail, 
-  formatFirebaseError 
+  formatFirebaseError,
+  isFirebaseThrottleError,
+  DEFAULT_RESEND_COOLDOWN_SECONDS,
+  FIREBASE_THROTTLE_COOLDOWN_SECONDS,
 } from '../services/firebaseAuth';
 import { firebaseAuth } from '../config/firebase';
 import { BrainCircuit, Lock, Mail, ArrowRight, ShieldCheck, Eye, EyeOff, Loader2, RefreshCw, Send, CheckCircle2, KeyRound } from 'lucide-react';
@@ -123,9 +126,21 @@ export const Login: React.FC = () => {
       const status = err.response?.status;
       if (status === 403 && typeof detail === 'string' && (detail.toLowerCase().includes('not verified') || detail.toLowerCase().includes('verify your email'))) {
         if (input.includes('@')) {
-          loginWithFirebase(input, password).catch(() => {
-            // Backend-only unverified accounts will use /auth/resend-verification fallback
-          });
+          try {
+            const fbUser = await loginWithFirebase(input, password);
+            await fbUser.reload();
+            if (fbUser.emailVerified) {
+              const idToken = await fbUser.getIdToken(true);
+              await authApi.verifyFirebaseEmail(fbUser.email || input, idToken);
+              const tokenData = await authApi.login(input, password);
+              const me = tokenData.user || (await authApi.getMe());
+              login(tokenData.access_token, me);
+              navigate('/dashboard', { replace: true });
+              return;
+            }
+          } catch {
+            // Backend-only unverified accounts or unverified Firebase accounts fall through to verification prompt
+          }
         }
         setUnverifiedEmail(input.includes('@') ? input : null);
         setError(detail);
@@ -148,11 +163,11 @@ export const Login: React.FC = () => {
       if (firebaseAuth.currentUser) {
         await sendFirebaseVerificationEmail(firebaseAuth.currentUser);
         setResendStatus('Verification email requested successfully via Firebase Authentication. Please check your inbox and Spam folder.');
-        setResendCooldown(60);
+        setResendCooldown(DEFAULT_RESEND_COOLDOWN_SECONDS);
       } else {
         const res = await authApi.resendVerification(targetEmail);
         setResendStatus(res.message || 'A fresh verification link has been sent to your email.');
-        setResendCooldown(res.cooldown_seconds || 60);
+        setResendCooldown(res.cooldown_seconds || DEFAULT_RESEND_COOLDOWN_SECONDS);
       }
       const timer = setInterval(() => {
         setResendCooldown(prev => {
@@ -164,6 +179,18 @@ export const Login: React.FC = () => {
         });
       }, 1000);
     } catch (e: any) {
+      if (isFirebaseThrottleError(e)) {
+        setResendCooldown(FIREBASE_THROTTLE_COOLDOWN_SECONDS);
+        const timer = setInterval(() => {
+          setResendCooldown(prev => {
+            if (prev <= 1) {
+              clearInterval(timer);
+              return 0;
+            }
+            return prev - 1;
+          });
+        }, 1000);
+      }
       setResendStatus(formatFirebaseError(e, formatApiError(e, 'Failed to resend verification link.')));
     } finally {
       setResending(false);

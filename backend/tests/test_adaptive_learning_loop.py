@@ -224,7 +224,7 @@ def _create_completed_session(db, student_id: int, course_id: int, module_id: in
         "playback_position_seconds": playback_pos,
         "video_duration_seconds": 300.0,
     }
-    for offset in [0, 15, 30, 45, 62]:
+    for offset in [0, 15, 32]:
         res = AdaptiveCheckinService.evaluate(db, student_id, payload, now=now + timedelta(seconds=offset))
     assert res["eligible"] is True
     session_id = res["session_id"]

@@ -463,17 +463,17 @@ def verify_firebase_id_token(token: str) -> Optional[dict]:
         return None
 
     project_id = getattr(settings, "FIREBASE_PROJECT_ID", "eduflow-d3196")
-    iss = unverified_claims.get("iss", "")
-    if "securetoken.google.com" not in iss:
-        return None
-
     aud = unverified_claims.get("aud", "")
     valid_audiences = [project_id, "eduflow-d3196", "edu-flow-app"]
     if not aud or aud not in valid_audiences:
         return None
 
+    iss = unverified_claims.get("iss", "")
+    if iss != f"https://securetoken.google.com/{aud}":
+        return None
+
     exp = unverified_claims.get("exp")
-    if exp and datetime.fromtimestamp(exp, tz=timezone.utc) < datetime.now(timezone.utc):
+    if not exp or datetime.fromtimestamp(exp, tz=timezone.utc) < datetime.now(timezone.utc):
         return None
 
     # Cryptographic verification via Firebase Admin SDK if credentials exist

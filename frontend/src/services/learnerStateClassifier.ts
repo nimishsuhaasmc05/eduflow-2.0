@@ -67,7 +67,7 @@ const CONFIG = {
   FOCUSED_THRESHOLD: 0.65,             // 65%+ = FOCUSED
   ENGAGED_THRESHOLD: 0.50,             // 50%-64% = ENGAGED
   LOW_ENGAGEMENT_THRESHOLD: 0.48,      // < 48% = candidate LOW_ENGAGEMENT
-  SUSTAINED_LOW_MS: 60000,             // 60s sustained disengagement in rolling buffer
+  SUSTAINED_LOW_MS: 30000,             // 30s sustained disengagement in rolling buffer
   HOLD_STATE_MS: 2000,                 // 2s hold before committing discrete state change
   INACTIVE_TIMEOUT_MS: 120000,         // 2 min no interaction + no face = INACTIVE
   FACE_LOSS_TIMEOUT_MS: 5000,          // 5s continuous face loss = INACTIVE
@@ -292,7 +292,7 @@ export class LearnerStateClassifier {
         }
         this.offTaskDurationMs = now - this.lowEngagementStartTime;
 
-        if (this.offTaskDurationMs >= CONFIG.SUSTAINED_LOW_MS || isProbableDistraction) {
+        if (this.offTaskDurationMs >= CONFIG.SUSTAINED_LOW_MS || (isProbableDistraction && this.offTaskDurationMs >= 15000)) {
           candidateState = 'LOW_ENGAGEMENT';
           this.offTaskLikelihood = 'HIGH';
           confidence = isProbableDistraction ? 0.92 : 0.84;
