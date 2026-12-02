@@ -275,8 +275,15 @@ export class LearnerStateClassifier {
       const isProbableDistraction = (eyeDebug as any).isProbableOffscreenDistraction ||
         Boolean((eyeDebug as any).probableDistractionDurationMs && (eyeDebug as any).probableDistractionDurationMs >= CONFIG.SUSTAINED_LOW_MS);
 
+      const isDistractedSignal =
+        metrics.primary_state === 'DISTRACTION' ||
+        (metrics.distraction !== null && metrics.distraction >= 0.60) ||
+        gazeAwayCount >= (observationCount * 0.50) ||
+        headTurnedCount >= (observationCount * 0.50);
+
       const isMultiSignalDisengagement = (
         isProbableDistraction ||
+        isDistractedSignal ||
         (avgAttention < CONFIG.LOW_ENGAGEMENT_THRESHOLD && (
           prolongedClosureCount >= 2 ||
           gazeAwayCount >= (observationCount * 0.30) ||
@@ -303,8 +310,13 @@ export class LearnerStateClassifier {
           confidence = 0.65;
         }
       } else {
-        // Clear low engagement timers only upon clear on-screen engagement (>= 50%)
-        if (avgAttention >= CONFIG.ENGAGED_THRESHOLD) {
+        // Clear low engagement timers only upon clear on-screen engagement (>= 50% and not looking away)
+        if (
+          avgAttention >= CONFIG.ENGAGED_THRESHOLD &&
+          metrics.primary_state !== 'DISTRACTION' &&
+          gazeAwayCount < (observationCount * 0.30) &&
+          headTurnedCount < (observationCount * 0.30)
+        ) {
           this.lowEngagementStartTime = null;
           this.offTaskDurationMs = 0;
           this.offTaskLikelihood = 'LOW';
