@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { aiVideoApi } from '../../services/api';
 import { useDialogA11y } from '../common/Modal';
 import { Course } from '../../types';
@@ -213,9 +214,9 @@ export const AIVideoCreatorModal: React.FC<AIVideoCreatorModalProps> = ({
 
   const activeScene = editableScenes?.[activeSceneIndex];
 
-  return (
+  const modalContent = (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-black/80 backdrop-blur-md overflow-y-auto"
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-black/80 backdrop-blur-md overflow-hidden"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -226,36 +227,36 @@ export const AIVideoCreatorModal: React.FC<AIVideoCreatorModalProps> = ({
         aria-modal="true"
         aria-labelledby="ai-video-creator-modal-title"
         tabIndex={-1}
-        className="bg-[#1C1F1D] border border-[#2C312E] rounded-3xl max-w-5xl w-full max-h-[94vh] flex flex-col shadow-2xl overflow-hidden card-3d-shadow outline-none"
+        className="bg-[#1C1F1D] border border-[#2C312E] rounded-3xl max-w-5xl w-full max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-2.5rem)] flex flex-col shadow-2xl overflow-hidden card-3d-shadow outline-none"
       >
         {/* Header */}
-        <div className="p-5 border-b border-[#2C312E] flex items-center justify-between bg-gradient-to-r from-[#111622] via-[#0D111A] to-[#0A0D14]">
-          <div className="flex items-center space-x-3">
-            <div className="w-10 h-10 rounded-2xl bg-[#0EA5E9]/15 border border-[#0EA5E9]/30 flex items-center justify-center text-[#38BDF8] shadow-glow-blue">
+        <div className="shrink-0 p-4 sm:p-5 border-b border-[#2C312E] flex items-center justify-between gap-3 bg-gradient-to-r from-[#111622] via-[#0D111A] to-[#0A0D14]">
+          <div className="flex items-center space-x-3 min-w-0">
+            <div className="w-10 h-10 shrink-0 rounded-2xl bg-[#0EA5E9]/15 border border-[#0EA5E9]/30 flex items-center justify-center text-[#38BDF8] shadow-glow-blue">
               <Sparkles className="w-5 h-5" aria-hidden="true" />
             </div>
-            <div>
-              <h3 id="ai-video-creator-modal-title" className="text-base font-extrabold text-white tracking-tight flex items-center space-x-2">
+            <div className="min-w-0">
+              <h3 id="ai-video-creator-modal-title" className="text-base font-extrabold text-white tracking-tight flex items-center flex-wrap gap-2">
                 <span>AI Educational Video Creator Studio</span>
-                <span className="px-2 py-0.5 rounded-full bg-[#0EA5E9]/20 text-[#38BDF8] text-[10px] font-mono font-bold">
+                <span className="px-2 py-0.5 rounded-full bg-[#0EA5E9]/20 text-[#38BDF8] text-[10px] font-mono font-bold whitespace-nowrap">
                   GEMINI 2.5 + OPENCV ASSEMBLY
                 </span>
               </h3>
-              <p className="text-xs text-[#5C6660]">Design, review, and publish grounded multimedia video lessons</p>
+              <p className="text-xs text-[#5C6660] truncate">Design, review, and publish grounded multimedia video lessons</p>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close AI video creator modal"
-            className="w-8 h-8 rounded-xl bg-white/5 hover:bg-white/10 text-[#5C6660] hover:text-white flex items-center justify-center transition-colors"
+            className="w-8 h-8 shrink-0 rounded-xl bg-white/5 hover:bg-white/10 text-[#5C6660] hover:text-white flex items-center justify-center transition-colors"
           >
             <X className="w-4 h-4" aria-hidden="true" />
           </button>
         </div>
 
         {/* Content Body */}
-        <div className="flex-1 p-5 sm:p-6 overflow-y-auto space-y-5">
+        <div className="flex-1 min-h-0 p-4 sm:p-6 overflow-y-auto overflow-x-hidden overscroll-contain space-y-5">
           {error && (
             <div className="p-3.5 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-300 text-xs flex items-center space-x-2 animate-fade-in">
               <AlertCircle className="w-4 h-4 shrink-0 text-rose-400" />
@@ -729,4 +730,6 @@ export const AIVideoCreatorModal: React.FC<AIVideoCreatorModalProps> = ({
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(modalContent, document.body) : modalContent;
 };
