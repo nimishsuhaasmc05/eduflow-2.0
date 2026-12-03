@@ -3,7 +3,8 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useAffective } from '../context/AffectiveContext';
 import { AffectiveMetrics, WebcamStatus } from '../types';
-import { buildApiUrl, buildApiWsUrl, getStoredToken } from '../services/api';
+import { getStoredToken } from '../services/api';
+import { buildApiUrl, buildApiWsUrl } from '../utils/media';
 import { StatePanel } from '../components/common/StatePanel';
 import { 
   Camera, CameraOff, Mic, MicOff, Monitor, StopCircle, MessageSquare, 
