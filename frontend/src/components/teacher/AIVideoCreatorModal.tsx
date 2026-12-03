@@ -39,7 +39,7 @@ export const AIVideoCreatorModal: React.FC<AIVideoCreatorModalProps> = ({
   const [learningObjectivesText, setLearningObjectivesText] = useState('');
   const [difficulty, setDifficulty] = useState('Intermediate');
   const [durationSeconds, setDurationSeconds] = useState(60);
-  const [selectedCourseId, setSelectedCourseId] = useState<number>(courses[0]?.id || 1);
+  const [selectedCourseId, setSelectedCourseId] = useState<number>(courses[0]?.id || 0);
 
   // 2. Job States
   const [generating, setGenerating] = useState(false);
@@ -84,8 +84,11 @@ export const AIVideoCreatorModal: React.FC<AIVideoCreatorModalProps> = ({
       setVideoData(null);
       setError(null);
       setSuccessMessage(null);
+      if (courses.length > 0 && !courses.some((c) => c.id === Number(selectedCourseId))) {
+        setSelectedCourseId(courses[0].id);
+      }
     }
-  }, [isOpen, initialVideoId]);
+  }, [isOpen, initialVideoId, courses, selectedCourseId]);
 
   if (!isOpen) return null;
 
@@ -111,7 +114,7 @@ export const AIVideoCreatorModal: React.FC<AIVideoCreatorModalProps> = ({
         learning_objectives: objectives.length > 0 ? objectives : undefined,
         difficulty,
         target_duration_seconds: durationSeconds,
-        course_id: Number(selectedCourseId)
+        course_id: selectedCourseId ? Number(selectedCourseId) : undefined,
       });
 
       setActiveVideoId(res.video_id);
@@ -125,7 +128,7 @@ export const AIVideoCreatorModal: React.FC<AIVideoCreatorModalProps> = ({
       setActiveTab('preview');
       setSuccessMessage('AI educational video generated! Review narration, storyboard, and approve below.');
     } catch (err: any) {
-      setError(err?.response?.data?.detail || 'Failed to generate video lesson. Please retry.');
+      setError(err?.response?.data?.detail || err?.message || 'Failed to generate video lesson. Please retry.');
     } finally {
       setGenerating(false);
     }

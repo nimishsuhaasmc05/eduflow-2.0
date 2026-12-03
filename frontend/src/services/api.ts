@@ -662,7 +662,7 @@ export const aiVideoApi = {
     target_duration_seconds?: number;
     num_scenes?: number;
   }) => {
-    const res = await api.post('/ai-video/generate-script', payload);
+    const res = await api.post('/ai-video/generate-script', payload, { timeout: 60000 });
     return res.data;
   },
   createVideoJob: async (payload: {
@@ -673,7 +673,7 @@ export const aiVideoApi = {
     target_duration_seconds?: number;
     course_id?: number;
   }) => {
-    const res = await api.post('/ai-video/create', payload);
+    const res = await api.post('/ai-video/create', payload, { timeout: 60000 });
     return res.data;
   },
   editVideo: async (videoId: number, payload: {

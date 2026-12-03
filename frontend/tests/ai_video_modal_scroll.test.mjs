@@ -64,3 +64,25 @@ test('AIVideoCreatorModal integrates useDialogA11y for body scroll lock, Escape 
   assert.match(a11ySrc, /e\.key === 'Escape'[\s\S]*?onCloseRef\.current\(\)/);
   assert.match(a11ySrc, /e\.key === 'Tab'[\s\S]*?computeNextTrapFocusIndex/);
 });
+
+test('CourseEditorModal constrains height to viewport, pins header/tabs/footer, and scrolls body cleanly', () => {
+  const src = readSrc('src/components/teacher/CourseEditorModal.tsx');
+
+  assert.match(src, /import \{ createPortal \} from 'react-dom';/);
+  assert.match(src, /createPortal\(modalContent,\s*document\.body\)/);
+  assert.match(
+    src,
+    /fixed inset-0 z-50 bg-\[#07111F\]\/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 overflow-hidden font-sans/
+  );
+  assert.match(
+    src,
+    /max-w-4xl max-h-\[calc\(100dvh-1\.5rem\)\] sm:max-h-\[calc\(100dvh-2rem\)\] flex flex-col shadow-2xl overflow-hidden/
+  );
+  assert.match(src, /\{\/\* Modal Header \*\/\}\s*<div className="shrink-0/);
+  assert.match(src, /\{\/\* Tab Navigation \*\/\}\s*<div className="shrink-0/);
+  assert.match(
+    src,
+    /\{\/\* Modal Body \*\/\}\s*<div className="p-4 sm:p-6 overflow-y-auto overflow-x-hidden overscroll-contain flex-1 min-h-0 space-y-6">/
+  );
+  assert.match(src, /\{\/\* Modal Footer \*\/\}\s*<div className="shrink-0/);
+});

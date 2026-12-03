@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { Course, Module, ModuleKnowledgeStatus } from '../../types';
 import { courseApi, videoApi } from '../../services/api';
 import { resolveMediaUrl } from '../../utils/media';
@@ -537,9 +538,9 @@ export const CourseEditorModal: React.FC<CourseEditorModalProps> = ({ course, on
     }
   };
 
-  return (
+  const modalContent = (
     <div
-      className="fixed inset-0 z-50 bg-[#07111F]/80 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto font-sans"
+      className="fixed inset-0 z-50 bg-[#07111F]/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 overflow-hidden font-sans"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -550,15 +551,15 @@ export const CourseEditorModal: React.FC<CourseEditorModalProps> = ({ course, on
         aria-modal="true"
         aria-labelledby="course-editor-modal-title"
         tabIndex={-1}
-        className="bg-[#0B1728] border border-[#24425C] rounded-3xl w-full max-w-4xl max-h-[90vh] flex flex-col shadow-2xl overflow-hidden text-[#F5F9FC] outline-none"
+        className="bg-[#0B1728] border border-[#24425C] rounded-3xl w-full max-w-4xl max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-2rem)] flex flex-col shadow-2xl overflow-hidden text-[#F5F9FC] outline-none"
       >
         
         {/* Modal Header */}
-        <div className="p-6 border-b border-[#24425C] flex items-center justify-between bg-[#10243A]">
-          <div>
+        <div className="shrink-0 p-4 sm:p-6 border-b border-[#24425C] flex items-center justify-between gap-3 bg-[#10243A]">
+          <div className="min-w-0">
             <h2 id="course-editor-modal-title" className="text-xl font-bold text-white flex items-center space-x-2">
-              <BookOpen className="w-5 h-5 text-[#27D7E8]" aria-hidden="true" />
-              <span>{isEditing ? `Edit Course: ${course?.title}` : 'Create New Course'}</span>
+              <BookOpen className="w-5 h-5 shrink-0 text-[#27D7E8]" aria-hidden="true" />
+              <span className="truncate">{isEditing ? `Edit Course: ${course?.title}` : 'Create New Course'}</span>
             </h2>
             <p className="text-xs text-[#9FB2C5] mt-1">Configure curriculum details, YouTube video links, and module metadata.</p>
           </div>
@@ -567,14 +568,14 @@ export const CourseEditorModal: React.FC<CourseEditorModalProps> = ({ course, on
             type="button"
             onClick={onClose}
             aria-label="Close course editor modal"
-            className="p-2 rounded-xl text-[#9FB2C5] hover:text-white hover:bg-[#142B43] transition-colors"
+            className="p-2 shrink-0 rounded-xl text-[#9FB2C5] hover:text-white hover:bg-[#142B43] transition-colors"
           >
             <X className="w-5 h-5" aria-hidden="true" />
           </button>
         </div>
 
         {/* Tab Navigation */}
-        <div className="flex border-b border-[#24425C] bg-[#0B1728] px-6">
+        <div className="shrink-0 flex overflow-x-auto border-b border-[#24425C] bg-[#0B1728] px-4 sm:px-6">
           <button
             type="button"
             onClick={() => setActiveTab('info')}
@@ -625,7 +626,7 @@ export const CourseEditorModal: React.FC<CourseEditorModalProps> = ({ course, on
         )}
 
         {/* Modal Body */}
-        <div className="p-6 overflow-y-auto flex-1 space-y-6">
+        <div className="p-4 sm:p-6 overflow-y-auto overflow-x-hidden overscroll-contain flex-1 min-h-0 space-y-6">
           {activeTab === 'info' && (
             /* FORM ONLY FOR TAB 1 COURSE INFO */
             <form id="course-form" onSubmit={handleSaveCourseInfo} className="space-y-5">
@@ -1367,7 +1368,7 @@ export const CourseEditorModal: React.FC<CourseEditorModalProps> = ({ course, on
         </div>
 
         {/* Modal Footer */}
-        <div className="p-6 border-t border-[#24425C] bg-[#10243A] flex items-center justify-between">
+        <div className="shrink-0 p-4 sm:p-6 border-t border-[#24425C] bg-[#10243A] flex items-center justify-between">
           <button
             type="button"
             onClick={onClose}
@@ -1391,4 +1392,6 @@ export const CourseEditorModal: React.FC<CourseEditorModalProps> = ({ course, on
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(modalContent, document.body) : modalContent;
 };
